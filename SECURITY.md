@@ -4,7 +4,7 @@
 
 Security issues for Notchscape are handled by this repository's maintainer.
 
-Please use [Report a vulnerability](https://github.com/graden-grech/Notchscape-app/security/advisories/new)
+Please use [Report a vulnerability](https://github.com/Notchscape/Notchscape-app/security/advisories/new)
 to send a private report to the Notchscape repository. Do not post exploit
 details, credentials, private note content or personal screenshots in a public issue.
 

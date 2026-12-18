@@ -1,4 +1,22 @@
-# Active update destination and compatibility archives
+# Notchscape updates
+
+## Organization migration
+
+The target repository is [Notchscape/Notchscape-app](https://github.com/Notchscape/Notchscape-app).
+Version 2.9.16 reads the signed update feed at
+`https://notchscape.github.io/updates/appcast.xml`. The Pages website and
+the app repository have separate release steps.
+
+Keep the 2.9.15 feed online with all its past entries. After approval, publish
+and verify the signed organization download and serve the new feed before
+adding a bridge entry to the older feed. Never make a previous download
+private while a supported client needs it. See the [release checklist](../CUSTOM_RELEASES.md).
+
+The older repository notes below describe past configurations. Repositories
+deleted before this transition no longer deliver updates. Do not recreate
+them or rely on their redirects.
+
+## Historical notes
 
 ## Active repository from October 27, 2026
 

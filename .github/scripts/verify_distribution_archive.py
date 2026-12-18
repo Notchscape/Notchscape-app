@@ -55,7 +55,7 @@ def validate_archive(path):
                                google_preview=google_preview_enabled())
         if info.get("NotchFaceUnlockEnabled") is not False:
             raise ValueError("The public download must explicitly disable local-only Face Unlock")
-        if info.get("NotchAccountsEnabled") is not True and info.get("SUFeedURL") != "https://raw.githubusercontent.com/graden-grech/Notchscape-app/main/appcast.xml":
+        if info.get("NotchAccountsEnabled") is not True and info.get("SUFeedURL") != "https://notchscape.github.io/updates/appcast.xml":
             raise ValueError("Download does not use the Notchscape update feed")
         minimum = info.get("LSMinimumSystemVersion")
         if not isinstance(minimum, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", minimum):

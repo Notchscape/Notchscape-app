@@ -43,7 +43,7 @@ struct NotchscapeExtrasMenu : View {
     var github: some View {
         NotchscapeLargeButtons(
             action: {
-                if let url = URL(string: "https://github.com/graden-grech/Notchscape-app") {
+                if let url = URL(string: "https://github.com/Notchscape/Notchscape-app") {
                     NSWorkspace.shared.open(url)
                 }
             },

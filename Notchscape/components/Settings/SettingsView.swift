@@ -2079,7 +2079,7 @@ struct About: View {
                 HStack(spacing: 30) {
                     Spacer(minLength: 0)
                     Button {
-                        if let url = URL(string: "https://github.com/graden-grech/Notchscape-app") {
+                        if let url = URL(string: "https://github.com/Notchscape/Notchscape-app") {
                             NSWorkspace.shared.open(url)
                         }
                     } label: {
@@ -2097,8 +2097,8 @@ struct About: View {
                 .buttonStyle(PlainButtonStyle())
 
                 Section("Legal") {
-                    Link("Open-Source Notices", destination: URL(string: "https://github.com/graden-grech/Notchscape-app/blob/main/docs/ATTRIBUTION.md")!)
-                    Link("GNU General Public License", destination: URL(string: "https://github.com/graden-grech/Notchscape-app/blob/main/LICENSE")!)
+                    Link("Open-Source Notices", destination: URL(string: "https://github.com/Notchscape/Notchscape-app/blob/main/docs/ATTRIBUTION.md")!)
+                    Link("GNU General Public License", destination: URL(string: "https://github.com/Notchscape/Notchscape-app/blob/main/LICENSE")!)
                 }
             }
             VStack(spacing: 0) {

@@ -1,6 +1,6 @@
 # Open-source notices and credits
 
-Notchscape is maintained by Graden Grech. It is an independently maintained
+Notchscape is an independently maintained
 derivative of [Boring Notch](https://github.com/TheBoredTeam/boring.notch), created
 by the original project authors and contributors, including TheBoredTeam.
 This edition is not an official TheBoredTeam release and is not endorsed by

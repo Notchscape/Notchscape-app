@@ -1,5 +1,6 @@
 """Branding checks are separate from, and never replace, signing identity gates."""
 import plistlib
+import re
 import json
 import subprocess
 import sys
@@ -13,11 +14,26 @@ ROOT = Path(__file__).resolve().parents[3]
 class BrandingGateContractTests(unittest.TestCase):
     def test_security_and_contribution_routes_belong_to_notchscape(self):
         security = (ROOT / "SECURITY.md").read_text()
-        self.assertIn("https://github.com/graden-grech/Notchscape-app/security/advisories/new", security)
+        self.assertIn("https://github.com/Notchscape/Notchscape-app/security/advisories/new", security)
         self.assertNotIn("TheBoredTeam", security)
         template = (ROOT / ".github/PULL_REQUEST.md").read_text()
         self.assertNotIn("crowdin.com/project/boring-notch", template)
         self.assertNotIn("target `dev`", template)
+
+    def test_organization_links_in_public_copy_and_application(self):
+        destination = "https://github.com/Notchscape/Notchscape-app"
+        for name in ("README.md", "SECURITY.md", ".github/ISSUE_TEMPLATE/1-feature-request-form.yml",
+                     "Notchscape/components/Notch/NotchscapeExtrasMenu.swift",
+                     "Notchscape/components/Settings/SettingsView.swift"):
+            with self.subTest(name=name):
+                text = (ROOT / name).read_text()
+                self.assertIn(destination, text)
+                for owner in re.findall(r"https://github\.com/([^/]+)/Notchscape-app\b", text):
+                    self.assertEqual(owner, "Notchscape")
+        readme = (ROOT / "README.md").read_text()
+        self.assertIn("Published by **Notchscape**.", readme)
+        for asset in ("Notchscape.dmg", "Notchscape-Computer-Connect-Windows-x64.exe"):
+            self.assertIn(f"{destination}/releases/latest/download/{asset}", readme)
 
     def test_restart_uses_current_bundle_not_an_older_installed_copy(self):
         source = (ROOT / "Notchscape/helpers/ApplicationRelauncher.swift").read_text()

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 
-STABLE_UPDATE_FEED = "https://raw.githubusercontent.com/graden-grech/Notchscape-app/main/appcast.xml"
+STABLE_UPDATE_FEED = "https://notchscape.github.io/updates/appcast.xml"
 
 
 def check_public_features(info: dict, *, email_preview: bool = False,

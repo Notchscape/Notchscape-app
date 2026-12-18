@@ -10,7 +10,7 @@ body:
       value: |
         ## Feature Request
         
-        Thanks for helping make **Notchscape** better! Please check [existing requests](https://github.com/graden-grech/Notchscape-app/issues?q=is%3Aissue) before submitting to avoid duplicates.
+        Thanks for helping make **Notchscape** better! Please check [existing requests](https://github.com/Notchscape/Notchscape-app/issues?q=is%3Aissue) before submitting to avoid duplicates.
 
   - type: textarea
     id: problem

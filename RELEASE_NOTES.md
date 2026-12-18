@@ -1,4 +1,12 @@
-# boringNotch Custom 2.8.0
+# Notchscape 2.9.16
+
+This update moves future Mac updates to Notchscape’s own address.
+Your preferences and the key used to verify updates stay the same.
+The Windows companion is unchanged.
+
+## Earlier releases
+
+### Historical release 2.8.0
 
 - Shows a single Apple-style green completion check on one side of the notch.
 - Detects AI usage and rate limits, shows a red three-second alert, and clears
@@ -16,7 +24,7 @@
 - Removes costly activation-policy switching when Settings opens and closes,
   making the custom Settings window significantly smoother.
 - Keeps Sparkle automatic updates on the public
-  `graden-grech/boringNotch-custom` GitHub feed.
+  legacy GitHub feed.
 
 - Adds Codex and Claude Code activities with provider colors, Music/AI priority,
   dual-activity layouts, and four-second completion indicators.
@@ -28,4 +36,4 @@
 - Improves the HUD permission flow and keeps the original rounded notch shape.
 - Refines the AI completion checkmark and music waveform with a cleaner,
   Apple-like appearance.
-- Moves Sparkle updates to the public `graden-grech/boringNotch-custom` feed.
+- Moves Sparkle updates to the public legacy feed.

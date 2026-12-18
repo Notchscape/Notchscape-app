@@ -178,7 +178,7 @@
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/graden-grech/Notchscape-app/main/appcast.xml</string>
+	<string>https://notchscape.github.io/updates/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>nqZKiSN++X9uwH4MqHVLSJ9RQ6bvbT9Y2B07flQ34OQ=</string>
 	<key>UTImportedTypeDeclarations</key>

@@ -19,7 +19,7 @@ class WallpaperUpdateBoundaryTests(unittest.TestCase):
         self.assertNotIn("CFBundleExecutable", info)
         self.assertEqual(
             info["SUFeedURL"],
-            "https://raw.githubusercontent.com/graden-grech/Notchscape-app/main/appcast.xml",
+            "https://notchscape.github.io/updates/appcast.xml",
         )
         self.assertEqual(
             info["SUPublicEDKey"], "nqZKiSN++X9uwH4MqHVLSJ9RQ6bvbT9Y2B07flQ34OQ="

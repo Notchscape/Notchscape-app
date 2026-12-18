@@ -23,7 +23,7 @@ class DistributionArchiveTests(unittest.TestCase):
                     LSMinimumSystemVersion="15.0",
                     NSCalendarsFullAccessUsageDescription="Show selected calendar events.",
                     NSRemindersFullAccessUsageDescription="Show selected reminders.",
-                    SUFeedURL="https://raw.githubusercontent.com/graden-grech/Notchscape-app/main/appcast.xml")
+                    SUFeedURL="https://notchscape.github.io/updates/appcast.xml")
         info.update(overrides)
         if info.get("LSMinimumSystemVersion") is None:
             info.pop("LSMinimumSystemVersion", None)

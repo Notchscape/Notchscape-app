@@ -5,14 +5,10 @@
 The wallpaper library is now an in-app page, not a second app or updater.
 Notchscape retains its existing bundle identifier
 `theboringteam.boringnotch`, app/helper signing requirements, signing team
-`6H86CTRJCP`, and pinned Sparkle public key. Its only app update feed remains:
+`6H86CTRJCP`, and pinned Sparkle public key. The 2.9.16 update address is
+`https://notchscape.github.io/updates/appcast.xml`. Older Notchscape clients
+still need their previous feed. See the [migration policy](UPDATES_AND_REPOSITORY_RENAME.md).
 
-`https://raw.githubusercontent.com/graden-grech/Notchscape-app/main/appcast.xml`
-
-New combined-app archives belong to releases in
-`graden-grech/Notchscape-app`. Existing installations using the former repository's
-feed continue to resolve through GitHub's compatibility routing; retain that
-routing and all required old assets. See the [repository rename policy](UPDATES_AND_REPOSITORY_RENAME.md).
 The imported wallpaper code includes neither
 MacScapes' updater nor its analytics. Wallpaper image downloads are separate
 from executable updates. The optional favorites import reads only the old

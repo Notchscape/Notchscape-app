@@ -7,10 +7,10 @@
 Your Mac, together. Music, calendar, weather, wallpapers and useful local tools
 in one native macOS workspace, at the top of your display.
 
-Published by **Notchscape**. Maintained by [Graden Grech](https://github.com/graden-grech).
+Published by **Notchscape**. [Website and demo](https://notchscape.github.io/)
 
-[![Build and test](https://github.com/graden-grech/Notchscape-app/actions/workflows/cicd.yml/badge.svg)](https://github.com/graden-grech/Notchscape-app/actions/workflows/cicd.yml)
-[![Security checks](https://github.com/graden-grech/Notchscape-app/actions/workflows/codeql.yml/badge.svg)](https://github.com/graden-grech/Notchscape-app/actions/workflows/codeql.yml)
+[![Build and test](https://github.com/Notchscape/Notchscape-app/actions/workflows/cicd.yml/badge.svg)](https://github.com/Notchscape/Notchscape-app/actions/workflows/cicd.yml)
+[![Security checks](https://github.com/Notchscape/Notchscape-app/actions/workflows/codeql.yml/badge.svg)](https://github.com/Notchscape/Notchscape-app/actions/workflows/codeql.yml)
 
 ## One workspace
 
@@ -29,13 +29,16 @@ Published by **Notchscape**. Maintained by [Graden Grech](https://github.com/gra
 
 ## Download and updates
 
-[Download Notchscape for Mac (.dmg)](https://github.com/graden-grech/Notchscape-app/releases/latest/download/Notchscape.dmg).
+[Download Notchscape for Mac (.dmg)](https://github.com/Notchscape/Notchscape-app/releases/latest/download/Notchscape.dmg).
 Open the disk image, drag **Notchscape** onto **Applications** in the same window,
 then open Notchscape from Applications and eject the installer.
 
+[Download Computer Connect for Windows (x64)](https://github.com/Notchscape/Notchscape-app/releases/latest/download/Notchscape-Computer-Connect-Windows-x64.exe)
+to pair a PC with your Mac. The Windows companion is optional.
+
 Notchscape requires Apple silicon and macOS 15 or later. Native Liquid Glass is
 available on macOS 26 or later. Accounts are optional. The public build excludes Face
-Unlock. See the [release notes](https://github.com/graden-grech/Notchscape-app/releases/latest)
+Unlock. See the [release notes](https://github.com/Notchscape/Notchscape-app/releases/latest)
 for version-specific details.
 
 The app is development-signed with its existing identity, **not notarized**.
@@ -43,16 +46,10 @@ Review the release notes before installing. If macOS blocks a download you
 trust, review it in System Settings → Privacy & Security. This project does not
 recommend disabling Gatekeeper or globally changing system security settings.
 
-Automatic updates continue through this repository's signed Sparkle feed. The
-active repository is **graden-grech/Notchscape-app**, created with fresh history.
-The earlier repositories were deleted. Installations whose update feeds point
-to those legacy addresses need a fresh download from **Notchscape-app**; the
-deleted addresses and redirects are not restored.
-The app's internal identity and
-signing trust remain stable to preserve settings and permissions. New downloads
-use **Notchscape.app**; older installations need a tested rename migration.
-A source push is not an app release; signed archives and the update
-feed are published separately. See the [update destination and rename policy](docs/UPDATES_AND_REPOSITORY_RENAME.md).
+Notchscape 2.9.16 uses the [Notchscape update feed](https://notchscape.github.io/updates/appcast.xml).
+The existing update address stays available to earlier installations. The
+app and its helpers keep their signing identities and update key. If your
+copy points to a retired repository, download the current disk image.
 
 Existing standalone MacScapes users need a one-time installation of a released
 combined app, not a cross-bundle automatic replacement. See the
@@ -67,8 +64,8 @@ For trusted local builds, follow [AGENTS.md](AGENTS.md) and the
 CI build over a permission-approved app.
 
 ```sh
-git clone https://github.com/graden-grech/Notchscape-app.git
-    cd Notchscape-app
+git clone https://github.com/Notchscape/Notchscape-app.git
+cd Notchscape-app
 open Notchscape.xcodeproj
 python3 -m unittest discover -s .github/scripts/tests -q
 ```
@@ -80,7 +77,7 @@ Commercial distribution also needs review of weather/artwork provider rights.
 
 ## Help and contributions
 
-[Report a bug or suggest an improvement](https://github.com/graden-grech/Notchscape-app/issues).
+[Report a bug or suggest an improvement](https://github.com/Notchscape/Notchscape-app/issues).
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution and verification process.
 Optional inherited publishing jobs remain opt-in; see
 [GitHub automation setup](docs/custom-fork-ci.md).

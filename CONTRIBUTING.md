@@ -1,7 +1,7 @@
 # Contributing to Notchscape
 
-Graden Grech maintains this edition. Open issues and pull requests against
-`graden-grech/Notchscape-app`, using `main` as the base branch. There is no
+Open issues and pull requests against
+`Notchscape/Notchscape-app`, using `main` as the base branch. There is no
 active `dev` branch or automatic Crowdin setup in this repository.
 
 Before a major feature, open an issue describing the user need and how it fits
