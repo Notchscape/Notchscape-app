@@ -1,0 +1,349 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Notchscape</title>
+        <item><title>Notchscape 2.9.15</title><pubDate>Fri, 18 Dec 2026 13:55:54 +0000</pubDate><link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.15</link><sparkle:version>483</sparkle:version><sparkle:shortVersionString>2.9.15</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><description>Adds a dedicated Notch and Displays settings page and expands optional cloud backup for app preferences.</description><enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.15/Notchscape.zip" length="148959118" type="application/octet-stream" sparkle:edSignature="fRwuaSc7ynWgJ/U4h6rYR2/Hveu7645xJjKlEFhxhMsJUDqL3UYQDXUi7eWndPQ1jyo7fVPxCSjuo6JOjcfqBA==" /></item>
+        <item><title>Notchscape 2.9.14</title><pubDate>Thu, 17 Dec 2026 21:18:42 +0000</pubDate><link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.14</link><sparkle:version>480</sparkle:version><sparkle:shortVersionString>2.9.14</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><description>Refines motion, theme contrast, the external menu-bar reveal, and draggable segmented controls.</description><enclosure sparkle:edSignature="NVI8V7lkbPYnUCzCNDQzOCyLwPUmHIHFUHw8/G7XdQf6zJ6nn3Sz/s8WnOTSdYkvagVQLnqinaw9S8+kNUx8Dg==" url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.14/Notchscape.zip" length="148923004" type="application/octet-stream" /></item>
+        <item><title>Notchscape 2.9.13</title><pubDate>Thu, 17 Dec 2026 15:08:56 +0000</pubDate><link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.13</link><sparkle:version>453</sparkle:version><sparkle:shortVersionString>2.9.13</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><description>Smooths the Home bar’s Liquid Glass glide and refines interface motion and feedback.</description><enclosure sparkle:edSignature="MQSq36PsBfxfCRlVtJeJK9iMDlK4VMOouOODNSJRBn5UYi1AP+zdjfTVgDrMyEINYq9yd57tnmybJKA8EPlnCA==" url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.13/Notchscape.zip" length="148786271" type="application/octet-stream" /></item>
+        <item><title>Notchscape 2.9.12</title><pubDate>Wed, 16 Dec 2026 01:28:41 +0000</pubDate><link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.12</link><sparkle:version>447</sparkle:version><sparkle:shortVersionString>2.9.12</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><description>Improves Liquid Glass controls and adds optional email and Google sign-in with settings sync.</description><enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.12/Notchscape.zip" length="148766502" type="application/octet-stream" sparkle:edSignature="ZePvvTCx+H7LLlgw7k5vTBdK3PxdJ4ZtCdC8Gp2XFWYCUq40G0FLKAX4Qg6hldWx4LfFDAZdT2vleLL5113+CA==" /></item>
+        <item><title>Notchscape 2.9.11</title><pubDate>Wed, 16 Dec 2026 01:14:25 +0000</pubDate><link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.11</link><sparkle:version>445</sparkle:version><sparkle:shortVersionString>2.9.11</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><description>Restores the previous full-width Settings background and keeps the updated buttons.</description><enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.11/Notchscape.zip" length="148768213" type="application/octet-stream" sparkle:edSignature="+Nz0Stkf0fPXpjMUUmMr9HHJSV9SnFtIQebS5800Yy/kNFKuj5F+0YhtBeFO1/lbvSfu6a+fobelEvabghDxBQ==" /></item>
+        <item><title>Notchscape 2.9.10</title><pubDate>Wed, 16 Dec 2026 01:02:28 +0000</pubDate><link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.10</link><sparkle:version>444</sparkle:version><sparkle:shortVersionString>2.9.10</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><description>Refines Home media sliders and Liquid Glass, improves Settings, and adds optional launch-time connection for a paired Windows PC.</description><enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.10/Notchscape.zip" length="148766757" type="application/octet-stream" sparkle:edSignature="bFfrA8tzHpQFbIVBBXr7Ivo0M+WjFu324hQn60YTfkxqxdsP+xUxdctob+09s9Dq2S/pyqi2HqQQjY6m8r8BBw==" /></item>
+        <item><title>Notchscape 2.9.9</title><pubDate>Wed, 09 Dec 2026 14:31:15 +0000</pubDate><sparkle:version>418</sparkle:version><sparkle:shortVersionString>2.9.9</sparkle:shortVersionString><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion><description>Automatically discover Home Assistant devices and rooms, choose expanded dashboard wallpapers, and browse with less rendering overhead.</description><enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.9/Notchscape.zip" length="148618965" type="application/octet-stream" sparkle:edSignature="m5vJGwJQoL9e5X6U+84Cr9NxbFAdkK2GzlCCCnmLcnJuoVRPKyq8rF0F5bsAg/jzs/OyNcc+AWFRzfmlvq27BQ==" /></item><item>
+            <title>2.9.7</title>
+            <pubDate>Fri, 13 Nov 2026 18:51:21 -0500</pubDate>
+            <sparkle:version>335</sparkle:version>
+            <sparkle:shortVersionString>2.9.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description>&lt;h2&gt;Notchscape 2.9.7&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;ScreenBridge is integrated into Settings → Tools &amp;amp; Shortcuts → Connected Devices.&lt;/li&gt;
+&lt;li&gt;Pair with a Windows PC and choose your bridge monitors and display arrangement.&lt;/li&gt;
+&lt;li&gt;Choose Both computers, Mac controls Windows, or Windows controls Mac independently of screen position.&lt;/li&gt;
+&lt;li&gt;Sharing stays off until you connect. Disconnect, lock, sleep and quitting return local control.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The compatible existing Windows companion is included with the GitHub release. Mac-to-Windows control was confirmed by the maintainer; physical Windows-to-Mac and minimized-window testing remain incomplete.&lt;/p&gt;
+&lt;p&gt;Accounts remain off. Public Face Unlock is excluded while its helper has device-bound development provisioning. Saved settings are preserved. Apple silicon and macOS15 or later are required. The Mac app is development-signed, not notarized.&lt;/p&gt;
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.7/Notchscape.zip" length="127766022" type="application/octet-stream" sparkle:edSignature="dYQKnQzAAYsNBrvXhKWp+aTfTIGdZSw0ltSqtPOaIPvdp/WNqxoqZrwZbviJJOjqK+J8okSS1fjhZj3AJSG3CQ==" />
+        </item>
+        <item>
+            <title>2.9.6</title>
+            <pubDate>Thu, 12 Nov 2026 13:20:14 -0500</pubDate>
+            <sparkle:version>330</sparkle:version>
+            <sparkle:shortVersionString>2.9.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description>&lt;h2&gt;Notchscape 2.9.6&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;A more native Settings experience with sidebar search, visible page titles, clearer navigation and refined controls.&lt;/li&gt;
+&lt;li&gt;Restored music-card layout and larger Mirror and Settings glass buttons.&lt;/li&gt;
+&lt;li&gt;Optional Dock Bar, Dock widgets, desktop snow, expanded themes and landmark scenes.&lt;/li&gt;
+&lt;li&gt;Improved weather, display compatibility, privacy controls and local workspace tools.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Accounts remain disabled. Face Unlock is not included in the public download while its protected companion is limited to local development. This update preserves saved settings.&lt;/p&gt;
+&lt;p&gt;Requires macOS 15 or later. This development-signed release is not notarized; supported-device and optional-feature testing limits are documented in the repository.&lt;/p&gt;
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.6/Notchscape.zip" length="127685364" type="application/octet-stream" sparkle:edSignature="7RtyLUCD+uDgaFHdegTjNXFyGG9q8i0XX8NXUKxID3ZQjzg+vxVFxPb7j8PwbnEVbPv5eghAI/wc8VuOqHlEBA==" />
+        </item>
+        <item>
+            <title>2.9.4</title>
+            <pubDate>Tue, 27 Oct 2026 19:24:35 -0400</pubDate>
+            <link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.4</link>
+            <sparkle:version>297</sparkle:version>
+            <sparkle:shortVersionString>2.9.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># Notchscape 2.9.4 (297) — Cityscapes and a better notch fit
+
+- Cityscapes adds twelve separate city scenes using the original White House
+  exterior's navy blue-hour sky and warm architectural light: New York, Chicago,
+  Detroit, Boston, Philadelphia, Washington D.C., Los Angeles, San Francisco,
+  Seattle, Las Vegas, Miami and New Orleans. Choose them from one Cityscapes
+  button in Appearance, with complete-photo previews and a remembered city.
+- City themes use the same Home background and header as White House. Manual
+  accent and app-icon choices remain independent; saved appearances can include
+  a city. All 24 White House room, color and Christmas combinations keep the
+  same corrected physical-notch alignment.
+- The hardware cover uses the measurements of its own display and stays at the
+  screen's top edge. The controls retain their top spacing. Extra software notch
+  width and the artificial black top-edge line are removed.
+- Battery warnings stay in visible lanes beside the camera housing. Normal
+  charging and power changes use one symbol and a percentage; low and critical
+  alerts keep concise text. Alert thresholds and notchless settings are preserved.
+- Today's date stays readable on bright theme and custom accent colors.
+
+The active project, download and signed update feed are in
+[Notchscape-app](https://github.com/graden-grech/Notchscape-app). Older repository
+feeds retain their signed 2.9.3 migration item; after that update, the app checks
+this repository for later versions. Historical downloads are retained.
+
+Requires Apple silicon and macOS 15 or later; native Liquid Glass requires
+macOS 26. Accounts remain disabled. App/helper signing identity and the existing
+update key are preserved. The app is Apple Development signed, not Developer ID
+signed or notarized; no unsigned installer preview is distributed.
+
+The release's verification assets distinguish signed-build, live UI, real
+updater/HUD and hosted CI checks. Other hardware/macOS versions, DisplayLink,
+fresh-account permissions and complete accessibility/performance coverage remain
+incomplete. Original-source and dependency notices remain available.
+
+Artwork provenance and hashes are in
+[the Cityscapes record](https://github.com/graden-grech/Notchscape-app/blob/v2.9.4/docs/CITYSCAPES_ARTWORK.json).
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.4/Notchscape.zip" length="103340477" type="application/octet-stream" sparkle:edSignature="EVw0HdhJ4lhzIG2p1EaPU0/2/2MsKdsG/wWWtR/15gFcKlEHSBBMx3AxIdT6S4KxdXU9qNA2hBeizJwIW2vSCA==" />
+        </item>
+        <item>
+            <title>2.9.3</title>
+            <pubDate>Tue, 27 Oct 2026 10:40:22 -0400</pubDate>
+            <link>https://github.com/graden-grech/Notchscape-app/releases/tag/v2.9.3</link>
+            <sparkle:version>296</sparkle:version>
+            <sparkle:shortVersionString>2.9.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># Notchscape 2.9.3 (296) — New repository and update destination
+
+The active project and new releases move to
+[graden-grech/Notchscape-app](https://github.com/graden-grech/Notchscape-app), a
+new standalone repository with fresh history. The app remains **Notchscape**.
+
+- New builds check the new repository's signed Sparkle feed.
+- Existing Notchscape feeds provide the signed migration update, while older
+  release/download URLs remain available.
+- App/helper signing identity, update key, saved settings and permissions remain
+  the same. Accounts remain disabled.
+- Includes the optional six-chapter setup with Skip/Back/Next and replay from
+  General or Help; 24 White House scene combinations; red/blue and Christmas
+  icons; improved header spacing; and the earlier features.
+- New users start with Weather off and Show on all displays on. Existing users'
+  explicit and old implicit settings are retained.
+
+Requires Apple silicon and macOS 15 or later; native Liquid Glass requires
+macOS 26. The app is Apple Development signed, not Developer ID signed or
+notarized. The unsigned installer preview is not distributed. Full other-OS,
+hardware/DisplayLink, fresh-account permissions and accessibility/performance
+coverage remain incomplete.
+
+Published archive hashes, source revision, independent signature verification,
+hosted CI and real updater/HUD outcomes are recorded separately in the release's
+verification assets. A source push alone does not establish those results.
+See [migration details](https://github.com/graden-grech/Notchscape-app/blob/v2.9.3/docs/NEW_REPOSITORY_MIGRATION.md) and
+[distribution readiness](https://github.com/graden-grech/Notchscape-app/blob/v2.9.3/docs/DISTRIBUTION_READINESS.md). Original-source licenses
+and notices are preserved.
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape-app/releases/download/v2.9.3/Notchscape.zip" length="81347852" type="application/octet-stream" sparkle:edSignature="MvQjKRCZR4nUIDbvvxGEAbHGJvhtwEq4iMY29/qYNNKn7YE+YRlY7SdoDlC2mjYX37jbw8z3+rKk8NxlChkhDQ==" />
+        </item>
+        <item>
+            <title>2.9.2</title>
+            <pubDate>Tue, 27 Oct 2026 08:12:29 -0400</pubDate>
+            <link>https://github.com/graden-grech/Notchscape/releases/tag/v2.9.2</link>
+            <sparkle:version>295</sparkle:version>
+            <sparkle:shortVersionString>2.9.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># Notchscape 2.9.2 — Guided setup and White House
+
+- Optional six-chapter setup explains every public Settings section, with Back, Next and Skip. Replay it from General settings or Help.
+- Permission connections are grouped on one optional page. Calendar and Reminders request access only when you choose Connect, with the current macOS purpose strings. Skipped setup stays skipped on relaunch.
+- White House includes 24 room, color and Christmas scenes: four views, neutral/red/blue décor, and festive versions with snow outside.
+- Four matching icons: Republican red, Democrat blue, and a Christmas version of each. Match the theme automatically or choose any icon manually.
+- Better full-photo previews, aligned theme cards and Home framing. Expanded Mirror, Settings and Battery controls have space below the screen edge.
+- Weather starts off and Show on all displays starts on for new users. Existing settings, signing identity, HUD permissions and updater key are preserved. Accounts remain disabled.
+
+Requires Apple silicon and macOS 15 or later, matching the linked music framework. Native Liquid Glass needs macOS 26; earlier supported systems use standard materials. Install Notchscape.app in shared /Applications to make the app available to other local accounts; settings, privacy access and login startup remain separate for each account.
+
+Development-signed, not Developer ID signed or notarized. The unsigned installer preview is not included. The complete fresh-account, macOS, hardware, DisplayLink and accessibility/performance matrix is not fully verified. See the [release verification and limits](https://github.com/graden-grech/Notchscape/blob/v2.9.2/docs/releases/2.9.2.md).
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape/releases/download/v2.9.2/Notchscape.zip" length="81347851" type="application/octet-stream" sparkle:edSignature="oqB8cBTmIJFT0VEYTjmQFYKfRIDmM9dU0dI5glChkfFjUYeu28KEnj/a9ndXy9YcR4Y2jFMmkPU6MZcA13+ECg==" />
+        </item>
+        <item>
+            <title>Notchscape 2.9.1</title>
+            <pubDate>Sun, 25 Oct 2026 21:13:48 -0400</pubDate>
+            <link>https://github.com/graden-grech/Notchscape/releases/tag/v2.9.1</link>
+            <sparkle:version>290</sparkle:version>
+            <sparkle:shortVersionString>2.9.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># Notchscape 2.9.1 — Complete product branding
+
+- Fresh downloads contain Notchscape.app with a Notchscape executable and matching helper product name.
+- Project/source folders, onboarding, About, localized labels and installer names use Notchscape.
+- Removes unused old logos and welcome audio. Legal notices remain in the Legal section.
+- Restart opens the exact current app instead of resolving an older duplicate.
+- Keeps existing settings, app/helper signing identity and update key. Accounts remain disabled.
+
+Existing installations: Sparkle preserves the installed app's filename. After updating, quit and rename that installed copy to Notchscape.app once if it retains an older filename. Keep one installed copy; do not reset permissions or delete settings. Fresh downloads are already named correctly.
+
+Development-signed, not notarized; this is a branding correction, not a claim of full production readiness. Apple silicon only; native Liquid Glass needs macOS 26. macOS 14 compatibility, other hardware, external-display/DisplayLink and the complete fresh-device permission matrix remain unverified. The new White House theme is a separate follow-up, not part of this archive.
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape/releases/download/v2.9.1/Notchscape.zip" length="30568390" type="application/octet-stream" sparkle:edSignature="Xi5ZjsVkwdfsmIpi1/3e4cMRm6kw618t3cD2FuFxdfDkIoDH6x1q4y7o3cst7HimjG9q8Tuga+LSbEm8H1sjCg==" />
+        </item>
+        <item>
+            <title>Notchscape 2.9.0</title>
+            <pubDate>Fri, 23 Oct 2026 13:08:12 -0400</pubDate>
+            <link>https://github.com/graden-grech/Notchscape/releases/tag/v2.9.0</link>
+            <sparkle:version>289</sparkle:version>
+            <sparkle:shortVersionString>2.9.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># Notchscape 2.9.0 — Workspace, capture and appearance
+
+- Commands search, calculator/conversions, encrypted snippets, Quicklinks and saved colors.
+- Stopwatch/laps, focus cycles, Keep Awake and pinned event countdowns.
+- Capture Studio: markup/redaction, optional searchable library, QR/barcodes, explicit silent recording, trimming and MP4/M4A/GIF export.
+- Window positioning/Undo, saved layouts and app/window switching with optional one-shot previews.
+- Preferred audio outputs, input selection, supported hardware mute and accessory low-battery alerts.
+- Additional watched download folders, pinned notes, Finder Services and Apple Shortcuts actions.
+- Network/disk/memory-pressure stats, saved appearance presets and six new static palette scenes.
+- Includes the AI chat-title fix. Existing settings, signing identity, HUD permissions and update key are preserved. Accounts remain disabled.
+
+New capture/routing/alert actions are explicit or opt-in. Recording is silent and selected with Apple's picker. A real music Up Next queue remains unavailable. Requires Apple silicon/macOS 14; recording needs macOS 15 and native Liquid Glass needs macOS 26. Development-signed, not notarized. Hardware, multi-display, other macOS versions and the complete live export/appearance/permission matrix are not fully verified. See the release notes and feature tracker for limits.
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape/releases/download/v2.9.0/Notchscape.zip" length="31126207" type="application/octet-stream" sparkle:edSignature="CP/NuFfubm+q9LY9tQsSm0qN9u1Sl+eDcOykVX6CBJNnVCjLqu3iGW/emgIf7DMKzJfF+1yD/v0fQcIwCphZAA==" />
+        </item>
+        <item>
+            <title>Notchscape 2.8.5</title>
+            <pubDate>Fri, 23 Oct 2026 11:00:22 -0400</pubDate>
+            <link>https://github.com/graden-grech/Notchscape/releases/tag/v2.8.5</link>
+            <sparkle:version>288</sparkle:version>
+            <sparkle:shortVersionString>2.8.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># Notchscape 2.8.5 — AI chat names
+
+- AI activities show matching chat names instead of `/` or folder labels when local title metadata is available.
+- Click the compact AI activity to reveal its chat title. Readable fallbacks are used if a provider has no title.
+- Exact-session matching, background lookups, bounded reads and short-lived caching; no provider data is changed or uploaded.
+- Existing preferences, HUD permissions, signing identity and update key are preserved. Accounts remain disabled.
+
+This focused release excludes the larger unfinished workspace-tools, capture, window-management and theme feature batch. Development-signed; not notarized. Requires Apple silicon and macOS 14 or later; native Liquid Glass requires macOS 26. Other hardware/macOS versions and fresh-device permission flows remain unverified.
+</description>
+            <enclosure url="https://github.com/graden-grech/Notchscape/releases/download/v2.8.5/Notchscape.zip" length="30449900" type="application/octet-stream" sparkle:edSignature="cxOPD7WLeGf/68iPtX0el3YbawnOaueKG6qrCRM52nFAorKNhEs5zsR5cd+W9BXcz2KtqG5CmKo3y0NEJKUfBw==" />
+        </item>
+        <item>
+            <title>2.8.4</title>
+            <pubDate>Sat, 17 Oct 2026 12:32:24 -0400</pubDate>
+            <link>https://github.com/graden-grech/boringNotch-custom/releases/tag/v2.8.4</link>
+            <sparkle:version>287</sparkle:version>
+            <sparkle:shortVersionString>2.8.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># boringNotch Custom 2.8.4
+
+- No account required: Continue Without an Account skips account setup. Sign-in, account pages, passkeys and cloud sync stay disabled; existing saved credentials and cloud settings are not deleted.
+- A release check keeps unfinished account features disabled. The earlier account preview remains withdrawn.
+- The optional lock-screen Home dropdown shows only a lock inside the expanded menu, with no closed-notch badge or explanatory text.
+- External-display visibility can be turned off, with dependent controls clearly disabled.
+- Lighter Settings surfaces and a clearer terminal symbol for AI activity.
+
+The lock-screen option remains experimental, off by default, and uses inherited private SkyLight integration rather than an official Apple extension. Development-signed with the existing app/helper identity and update key; not notarized. Requires Apple silicon and macOS 14 or later; native Liquid Glass requires macOS 26. Fresh-device onboarding, other macOS versions, full VoiceOver coverage, multiple displays/DisplayLink, rapid lock transitions and permission revocation remain unverified.
+</description>
+            <enclosure url="https://github.com/graden-grech/boringNotch-custom/releases/download/v2.8.4/boringNotch-custom.zip" length="21818606" type="application/octet-stream" sparkle:edSignature="iqGP2pnk240QGMIfbjyhe1jtnCNl6Mq0HeRgJkMMJaNy61/8sWAD9OHBV0632nG2rXOmMXWVaFNHYdHcFWBZCw==" />
+        </item>
+        <item>
+            <title>2.8.3</title>
+            <pubDate>Wed, 14 Oct 2026 12:01:56 -0400</pubDate>
+            <link>https://github.com/graden-grech/boringNotch-custom/releases/tag/v2.8.3</link>
+            <sparkle:version>284</sparkle:version>
+            <sparkle:shortVersionString>2.8.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># boringNotch Custom 2.8.3
+
+- Bounded HUD recovery after launch, activation, and wake, with no permanent watchdog.
+- Accurate interceptor status, a Restart HUD control, and permission monitoring that survives closing Settings.
+- Stale event-tap cleanup and recovery that respects the user's HUD on/off choice.
+- Matching 30-point native glass capsules for the Home battery, Mirror, and Settings controls. Small native switches stay unchanged.
+- Signed-build identity checks and a live HUD smoke test to catch future regressions.
+
+Uses the same signing identity and update key. Development-signed; not notarized. Requires Apple silicon and macOS 14 or later; native Liquid Glass requires macOS 26. Full sleep/wake, permission-revocation, VoiceOver, and external-display/DisplayLink testing remain pending.
+</description>
+            <enclosure url="https://github.com/graden-grech/boringNotch-custom/releases/download/v2.8.3/boringNotch-custom.zip" length="21114719" type="application/octet-stream" sparkle:edSignature="jAydkGwSzmevjgMVcvmOlcNh3Fq3fu88WjAFK5yrq54lL/VxYcvT2yeyu43rsDtCxHqiv9+n6o7Rf8kf2OauDg==" />
+        </item>
+        <item>
+            <title>2.8.2</title>
+            <pubDate>Tue, 13 Oct 2026 22:20:13 -0400</pubDate>
+            <link>https://github.com/graden-grech/boringNotch-custom/releases/tag/v2.8.2</link>
+            <sparkle:version>283</sparkle:version>
+            <sparkle:shortVersionString>2.8.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># boringNotch Custom 2.8.2
+
+- Optional Enhanced battery controls, real local history, and brief optional battery alerts. Original style remains available.
+- Battery glass stays inside the Home header, including when charging.
+- Small native Apple switches with Liquid Glass and drag interaction on macOS 26.
+- Lighter content materials, improved settings scrolling and resizing, and better accessibility for media, Mirror, Shelf, and opening the menu.
+- Home widget ordering, Quick Actions, local AI outcome history, and battery-conscious rendering modes.
+- Refined seasonal backgrounds, inclusive Winter theme, manual or theme-matched app icons, and custom accents.
+- Improved Dock visibility and opt-in setup for inherited publishing workflows.
+
+Development-signed; not notarized. Requires Apple silicon and macOS 14 or later. Native Liquid Glass requires macOS 26. Full external-display/DisplayLink, VoiceOver, onboarding permission-dialog, and HUD permission/restart regression tests remain pending.
+</description>
+            <enclosure url="https://github.com/graden-grech/boringNotch-custom/releases/download/v2.8.2/boringNotch-custom.zip" length="21107401" type="application/octet-stream" sparkle:edSignature="9OyHWw+pXWMBQd8yQ5tC7/G2Ne2UJo2MIfiVXNSfBGUL7UT1rTcEaHoUWvPvpam9I8gvwnq4zw3vF/s9crw1Ag==" />
+        </item>
+        <item>
+            <title>2.8.1</title>
+            <pubDate>Sun, 11 Oct 2026 22:28:29 -0400</pubDate>
+            <link>https://github.com/graden-grech/boringNotch-custom/releases/tag/v2.8.1</link>
+            <sparkle:version>281</sparkle:version>
+            <sparkle:shortVersionString>2.8.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># boringNotch Custom 2.8.1
+
+- Choose Dynamic Island or Notch for notchless displays.
+- Seasonal themes and matching icons, including a full-sized Christmas tree beside the Home calendar.
+- Sports favorites, compact scores, and score notifications.
+- Improved AI quota handling: low-usage warnings stay active and quota failures cannot turn into completion checks.
+- Native Liquid Glass on macOS 26 with lighter fallbacks on older macOS.
+- Fewer AI redraws and paused music timers for better efficiency.
+
+Physical-notch and DisplayLink hardware validation and the full HUD restart regression remain pending. Developer-signed; not notarized.
+</description>
+            <enclosure url="https://github.com/graden-grech/boringNotch-custom/releases/download/v2.8.1/boringNotch-custom.zip" length="15035356" type="application/octet-stream" sparkle:edSignature="iftUEVrxW7crcIA4OmyUc2d4HxI5eJCPzVbadbHmtaOghUhm/3HMGPNKdzDQh5hI/8COwdBCP8+/yUyhqRlECA==" />
+        </item>
+        <item>
+            <title>2.8.0</title>
+            <pubDate>Sat, 10 Oct 2026 17:16:38 -0400</pubDate>
+            <link>https://github.com/graden-grech/boringNotch-custom/releases/tag/v2.8.0</link>
+            <sparkle:version>280</sparkle:version>
+            <sparkle:shortVersionString>2.8.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"># boringNotch Custom 2.8.0
+
+- Shows a single Apple-style green completion check on one side of the notch.
+- Detects AI usage and rate limits, shows a red three-second alert, and clears
+  abandoned working states automatically.
+- Adds an optional System tab with efficient, on-demand CPU, memory, storage,
+  and thermal-pressure monitoring plus safe Mac controls.
+- Adds rounded rectangle, squircle, and capsule mirror shapes.
+- Introduces a new Liquid Glass app icon, native Apple Liquid Glass navigation
+  and music controls, plus translucent Settings, Live, System, and Shelf surfaces.
+- Replaces the separate top buttons with a compact Apple-style segmented
+  control and removes the stray pressed-symbol animation from music controls.
+- Keeps the HUD enabled across launches and rebuilds, automatically restarts
+  its media-key interceptor after Accessibility approval, and uses a stable
+  local signing identity so macOS keeps the permission grant.
+- Removes costly activation-policy switching when Settings opens and closes,
+  making the custom Settings window significantly smoother.
+- Keeps Sparkle automatic updates on the public
+  `graden-grech/boringNotch-custom` GitHub feed.
+
+- Adds Codex and Claude Code activities with provider colors, Music/AI priority,
+  dual-activity layouts, and four-second completion indicators.
+- Adds a location-aware weather tile that can live on Home or the Live page.
+- Restores native notch sizing when weather is on the Live page and keeps the
+  calendar at its normal size.
+- Adds Live Activity controls, timers, download status, calendar alerts, and
+  Apple-style privacy indicators.
+- Improves the HUD permission flow and keeps the original rounded notch shape.
+- Refines the AI completion checkmark and music waveform with a cleaner,
+  Apple-like appearance.
+- Moves Sparkle updates to the public `graden-grech/boringNotch-custom` feed.
+</description>
+            <enclosure url="https://github.com/graden-grech/boringNotch-custom/releases/download/v2.8.0/boringNotch-custom.zip" length="10439073" type="application/octet-stream" sparkle:edSignature="k3NQsP38VbQVP+bUaVa8KR8pDmsCo7p04vAyZozLjYVkGfrBUTFalNmosmhFyGKsV60RvzcuaaWCaGymcFOLAQ==" />
+        </item>
+    </channel>
+</rss>

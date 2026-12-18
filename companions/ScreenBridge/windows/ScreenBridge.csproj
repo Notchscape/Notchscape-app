@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+<OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+<UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting>
+<ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+<ApplicationManifest>app.manifest</ApplicationManifest>
+<ApplicationIcon>ScreenBridge.ico</ApplicationIcon>
+<AssemblyName>ScreenBridge</AssemblyName><Version>0.1.12</Version><Product>Notchscape Computer Connect</Product><Description>Notchscape Computer Connect for Windows</Description>
+</PropertyGroup>
+<ItemGroup>
+<EmbeddedResource Include="logo-128.png" />
+<PackageReference Include="NAudio" Version="2.2.1" />
+<PackageReference Include="System.Management" Version="10.0.0" />
+<EmbeddedResource Include="NAudio-LICENSE.txt" />
+</ItemGroup>
+</Project>

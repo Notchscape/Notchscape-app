@@ -1,0 +1,228 @@
+name: Build for macOS
+
+on:
+  push:
+    branches:
+      - '*'
+  pull_request:
+    branches:
+      - '*'
+
+# https://stackoverflow.com/a/72408109/6942800
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Least-privilege: only needs to read code for building.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Notchscape
+    strategy:
+      matrix:
+        platform:
+          - macOS
+        scheme:
+          - Notchscape
+    # Native Liquid Glass requires the macOS 26 SDK. Hosted Intel complements
+    # locally verified signed ARM builds without relying on the congested ARM pool.
+    runs-on: macos-26-intel
+    steps:
+    - name: Code Checkout
+      # TODO: pin to immutable SHA
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Set up .NET 10 for ScreenBridge tests
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # actions/setup-dotnet v6
+      with:
+        dotnet-version: 10.0.x
+    - name: Check ScreenBridge protocol and lifecycle
+      run: bash tests/test_screenbridge.sh
+    - name: Check Home Assistant endpoint validation and priority
+      run: |
+        set -euo pipefail
+        swiftc -swift-version 6 Notchscape/ScreenBridge/HomeAssistantEndpointPolicy.swift \
+          tests/HomeAssistantEndpointPolicyTests.swift -o "$RUNNER_TEMP/home-assistant-endpoints"
+        "$RUNNER_TEMP/home-assistant-endpoints"
+        swiftc -swift-version 6 Notchscape/ScreenBridge/HomeAssistantCatalog.swift \
+          tests/HomeAssistantCatalogTests.swift -o "$RUNNER_TEMP/home-assistant-catalog"
+        "$RUNNER_TEMP/home-assistant-catalog"
+    - name: Keep unfinished accounts out of public builds
+      run: python3 .github/scripts/verify_public_feature_flags.py Notchscape/Info.plist
+    - name: Check customization policies
+      run: |
+        set -euo pipefail
+        swiftc -D CUSTOMIZATION_POLICY_TEST \
+          Notchscape/models/CustomizationModels.swift \
+          tests/CustomizationPolicyTests.swift \
+          -o "$RUNNER_TEMP/customization-policy-tests"
+        "$RUNNER_TEMP/customization-policy-tests"
+    - name: Check workflow and release helpers
+      run: PYTHONPATH=.github/scripts python3 -m unittest discover -s .github/scripts/tests -v
+    - name: Check native Dock tile and signing policies
+      run: |
+        set -euo pipefail
+        swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors \
+          NotchscapeDockWidget/DockWidgetPolicy.swift \
+          NotchscapeDockWidget/Tests/DockWidgetPolicyTests.swift \
+          -o "$RUNNER_TEMP/dock-widget-policy-tests"
+        "$RUNNER_TEMP/dock-widget-policy-tests"
+        swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors \
+          Notchscape/models/DockReplacementModels.swift \
+          Notchscape/models/DockReplacementPolicy.swift \
+          tests/DockReplacementPolicyTests.swift \
+          -o "$RUNNER_TEMP/dock-replacement-policy-tests"
+        "$RUNNER_TEMP/dock-replacement-policy-tests"
+        swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors \
+          Notchscape/models/DesktopSnowPolicy.swift tests/DesktopSnowPolicyTests.swift \
+          -o "$RUNNER_TEMP/desktop-snow-policy-tests"
+        "$RUNNER_TEMP/desktop-snow-policy-tests"
+        PYTHONPATH=.github/scripts python3 -m unittest discover -s tests -p 'test_*_signing.py' -v
+    - name: Check local tools privacy and usage policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/ProductivityModels.swift tests/ProductivityPolicyTests.swift \
+          -o "$RUNNER_TEMP/productivity-policy-tests"
+        "$RUNNER_TEMP/productivity-policy-tests"
+        swiftc -D APPLE_NOTES_SCRIPT_TEST \
+          Notchscape/models/ProductivityModels.swift \
+          Notchscape/managers/AppleNotesSyncManager.swift tests/AppleNotesScriptTests.swift \
+          -o "$RUNNER_TEMP/apple-notes-script-tests"
+        "$RUNNER_TEMP/apple-notes-script-tests"
+    - name: Check AI chat titles and read-only metadata fallbacks
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/AgentChatTitle.swift tests/AgentChatTitleTests.swift \
+          -o "$RUNNER_TEMP/agent-chat-title-tests"
+        "$RUNNER_TEMP/agent-chat-title-tests"
+    - name: Check wallpaper, utility and settings navigation policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/WallpaperModels.swift \
+          Notchscape/models/WallpaperCatalog.swift \
+          Notchscape/models/WindowsWallpaperCatalog.swift \
+          Notchscape/models/NotchUtilityModels.swift tests/NotchUtilitiesPolicyTests.swift \
+          -o "$RUNNER_TEMP/notch-utilities-policy-tests"
+        "$RUNNER_TEMP/notch-utilities-policy-tests"
+    - name: Check temporary workspace Modes and privacy policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/WorkspaceModeModels.swift \
+          tests/WorkspaceModePolicyTests.swift -o "$RUNNER_TEMP/workspace-mode-tests"
+        "$RUNNER_TEMP/workspace-mode-tests"
+    - name: Check personal workspace tools and input-safety policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/WorkspaceToolsModels.swift \
+          Notchscape/models/WindowGeometry.swift \
+          tests/WorkspaceToolsPolicyTests.swift -o "$RUNNER_TEMP/workspace-tools-tests"
+        "$RUNNER_TEMP/workspace-tools-tests"
+    - name: Check private file encryption and output safety
+      run: |
+        set -euo pipefail
+        swiftc -swift-version 6 Notchscape/models/PrivateFileEncryption.swift \
+          tests/PrivateFileEncryptionTests.swift -o "$RUNNER_TEMP/private-file-encryption-tests"
+        "$RUNNER_TEMP/private-file-encryption-tests"
+    - name: Check bounded appearance recipe import and export policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/AppearanceRecipe.swift \
+          tests/AppearanceRecipePolicyTests.swift -o "$RUNNER_TEMP/appearance-recipe-tests"
+        "$RUNNER_TEMP/appearance-recipe-tests"
+    - name: Check local capture redaction and QR policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/CapturePolicy.swift \
+          tests/CapturePolicyTests.swift -o "$RUNNER_TEMP/capture-policy-tests"
+        "$RUNNER_TEMP/capture-policy-tests"
+    - name: Check portable window layout geometry policies
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/WindowGeometry.swift \
+          tests/WindowGeometryTests.swift -o "$RUNNER_TEMP/window-geometry-tests"
+        "$RUNNER_TEMP/window-geometry-tests"
+    - name: Check theme chrome and camera preview lifecycle
+      run: |
+        set -euo pipefail
+        swiftc -D THEME_CHROME_POLICY_TEST Notchscape/models/CustomizationModels.swift \
+          tests/ThemeChromePolicyTests.swift -o "$RUNNER_TEMP/theme-chrome-tests"
+        "$RUNNER_TEMP/theme-chrome-tests"
+        swiftc Notchscape/models/FaceCameraPolicy.swift \
+          tests/FaceScanPreviewPolicyTests.swift -o "$RUNNER_TEMP/face-scan-preview-tests"
+        "$RUNNER_TEMP/face-scan-preview-tests"
+    - name: Check add-on trust and clipboard migration policies
+      run: |
+        set -euo pipefail
+        bash tests/test_addons_clipboard.sh
+    - name: Check native glass accessibility and rendering policy
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/GlassPresentationPolicy.swift \
+          tests/GlassPresentationPolicyTests.swift -o "$RUNNER_TEMP/glass-policy-tests"
+        "$RUNNER_TEMP/glass-policy-tests"
+        swiftc Notchscape/models/WeatherPresentationPolicy.swift \
+          tests/WeatherPresentationPolicyTests.swift -o "$RUNNER_TEMP/weather-presentation-tests"
+        "$RUNNER_TEMP/weather-presentation-tests"
+    - name: Check optional Dock layout and privacy lifecycle
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/DockWorkspacePolicy.swift \
+          tests/DockWorkspacePolicyTests.swift -o "$RUNNER_TEMP/dock-workspace-tests"
+        "$RUNNER_TEMP/dock-workspace-tests"
+    - name: Check optional menu module lifecycle and sampling demand
+      run: |
+        set -euo pipefail
+        swiftc -D MENU_BAR_MODULE_TEST Notchscape/menu/StatusBarMenu.swift \
+          tests/MenuBarModulePolicyTests.swift -o "$RUNNER_TEMP/menu-module-tests"
+        "$RUNNER_TEMP/menu-module-tests"
+    # Initial defaults must not overwrite an existing user's implicit choices.
+    # Header safety is independent of the closed island/menu-bar height.
+    - name: Check initial defaults and expanded header layout
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/AppPresentationPolicy.swift \
+          tests/AppPresentationPolicyTests.swift -o "$RUNNER_TEMP/app-presentation-tests"
+        "$RUNNER_TEMP/app-presentation-tests"
+    - name: Check guided settings navigation
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/SettingsTourPolicy.swift \
+          tests/SettingsTourPolicyTests.swift -o "$RUNNER_TEMP/settings-tour-tests"
+        "$RUNNER_TEMP/settings-tour-tests"
+    - name: Check display geometry and opt-in click routing
+      run: bash .github/scripts/test_display_compatibility.sh
+    - name: Check synthetic local face unlock policies and model
+      run: bash .github/scripts/test_face_unlock.sh
+    - name: Check synthetic media export without screen capture
+      run: |
+        set -euo pipefail
+        xcrun swiftc -D MEDIA_TOOLS_SMOKE Notchscape/managers/MediaToolsManager.swift \
+          tests/MediaToolsSmoke.swift -o "$RUNNER_TEMP/media-tools-smoke"
+        "$RUNNER_TEMP/media-tools-smoke"
+    - name: Check account settings allowlist
+      run: |
+        set -euo pipefail
+        swiftc Notchscape/models/AccountSettingsPolicy.swift \
+          tests/AccountSettingsPolicyTests.swift -o "$RUNNER_TEMP/account-policy-tests"
+        "$RUNNER_TEMP/account-policy-tests"
+    - name: Check first-login Keychain handling
+      run: bash .github/scripts/test_account_storage.sh
+    - name: Check sign-in cancellation and timeout
+      run: |
+        set -euo pipefail
+        swiftc -parse-as-library -swift-version 6 \
+          Notchscape/managers/AccountSignInAttempt.swift \
+          tests/AccountSignInAttemptTests.swift -o "$RUNNER_TEMP/account-sign-in-tests"
+        "$RUNNER_TEMP/account-sign-in-tests"
+    - name: Compile with the native macOS SDK without distribution credentials
+      run: |
+        set -euo pipefail
+        sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+        [[ "${sdk_version%%.*}" -ge 26 ]] || {
+          echo "::error::The build requires the macOS 26 SDK or later"; exit 1;
+        }
+        xcodebuild -project Notchscape.xcodeproj -scheme Notchscape \
+          -configuration Release -destination "platform=macOS" \
+          -derivedDataPath "$RUNNER_TEMP/notchscape-ci-build" \
+          ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
