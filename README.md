@@ -46,7 +46,7 @@ Review the release notes before installing. If macOS blocks a download you
 trust, review it in System Settings → Privacy & Security. This project does not
 recommend disabling Gatekeeper or globally changing system security settings.
 
-Notchscape 2.9.16 uses the [Notchscape update feed](https://notchscape.github.io/updates/appcast.xml).
+Notchscape 2.9.17 uses the [Notchscape update feed](https://notchscape.github.io/updates/appcast.xml).
 The existing update address stays available to earlier installations. The
 app and its helpers keep their signing identities and update key. If your
 copy points to a retired repository, download the current disk image.

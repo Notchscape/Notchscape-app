@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UsageCountEndpoint</key>
+	<string>$(NOTCHSCAPE_USAGE_ENDPOINT)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Notchscape</string>
 	<key>CFBundleName</key>

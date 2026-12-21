@@ -664,6 +664,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         AppPresentationManager.shared.start()
+        InstallationCount.shared.start()
         ScreenBridgeManager.shared.connectAtLaunchIfEnabled()
         menuBarOverflowRouter.onOverflowChange = { [weak self] _, expanded in
             guard let self else { return }

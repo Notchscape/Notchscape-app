@@ -553,6 +553,7 @@ struct SystemSettings: View {
 }
 
 struct GeneralSettings: View {
+    @ObservedObject private var count = InstallationCount.shared
     enum Page { case general, notch }
     var page: Page = .general
 
@@ -601,6 +602,18 @@ struct GeneralSettings: View {
                     SettingsSubpageLink(destinationID: "Notch", subtitle: "Choose a display, notch style, size, and gestures")
                 }
                 MenuBarModuleSettingsSection()
+
+                if count.available || count.enabled {
+                    Section {
+                        Toggle("Include this Mac in the active count", isOn: Binding(
+                            get: { count.enabled }, set: { count.setEnabled($0) }
+                        ))
+                    } header: {
+                        Text("Privacy")
+                    } footer: {
+                        Text("Optional. While running, Notchscape sends a random code once a day to count active installations. No sign-in, account details, or hardware IDs. Turn it off to erase the code on this Mac. Server records expire after 30 days.")
+                    }
+                }
 
                 Section("Help") {
                     Button("Take the Settings Tour…", systemImage: "map") {

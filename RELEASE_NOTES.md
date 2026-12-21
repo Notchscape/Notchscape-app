@@ -1,3 +1,10 @@
+# Notchscape 2.9.17
+
+You can now choose to include this Mac in the 30-day active installation count
+in Settings → General → Privacy. This is off by default and works without signing
+in. Only a random code and the last check-in date are stored for the count.
+Turning it off stops check-ins and clears the code on this Mac.
+
 # Notchscape 2.9.16
 
 This update moves future Mac updates to Notchscape’s own address.

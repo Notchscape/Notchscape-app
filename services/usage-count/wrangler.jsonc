@@ -1,0 +1,14 @@
+{
+  "name": "notchscape-usage-count",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "notchscape-usage-count",
+    "database_id": "8e64b237-7a83-436f-8c9b-a3cefa99d2aa",
+    "migrations_dir": "migrations"
+  }],
+  "triggers": { "crons": ["17 4 * * *"] }
+}
