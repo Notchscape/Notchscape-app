@@ -84,7 +84,9 @@ class WhiteHouseThemeTests(unittest.TestCase):
         for key in ("useCustomAccentColor", "customAccentColorData", "homeWidgetOrder", "hiddenHomeWidgets",
                     "hudReplacement", "liveActivitiesEnabled", "showDockIcon", "nonNotchPresentation"):
             self.assertNotIn(f"Defaults[.{key}] =", panel, key)
-        self.assertIn('GlassSegments(title: "Photo & accent style", selection: style', panel)
+        self.assertRegex(panel, r'GlassSegments\(\s*title: "Photo & accent style",\s*selection: style')
+        for style, tint in (("neutral", "gray"), ("republican", "red"), ("democrat", "blue")):
+            self.assertRegex(panel, rf"case \.{style}:\s*\.{tint}\b")
         self.assertIn("performance.suppressAnimations", panel)
 
     def test_photo_previews_preserve_the_complete_image(self):
