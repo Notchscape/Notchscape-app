@@ -1552,8 +1552,20 @@ struct ActivitySettings: View {
                     )
                     .foregroundStyle(privacy.cameraInUse ? .green : .orange)
                 }
-                if let download = downloads.downloadFiles.first {
-                    LabeledContent("Active download", value: download.name)
+                ForEach(downloads.downloadFiles) { download in
+                    Button { downloads.reveal(download) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)
+                            Text(download.name).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(download.formattedSize).monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show \(download.name) in Finder")
+                    .accessibilityHint("Show in Finder")
                 }
             }
             .disabled(!liveActivitiesEnabled)

@@ -1,3 +1,9 @@
+# Notchscape 2.9.18
+
+Downloads now show the file type and transfer size beside the notch. Timers have a progress ring and a steady countdown. Both use smoother opening and closing animations.
+
+The White House theme picker now uses red for Republican, blue for Democrat, and a neutral tint for Neutral.
+
 # Notchscape 2.9.17
 
 You can now choose to include this Mac in the 30-day active installation count

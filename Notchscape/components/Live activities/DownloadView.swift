@@ -102,9 +102,9 @@ final class DownloadWatcher: ObservableObject {
     private func scan() {
         guard Defaults[.enableDownloadListener], !locked, WorkspaceModeManager.shared.active?.hidesPrivateContent != true else { return }
         scanTask?.cancel()
-        let ticket = generation, roots = roots, sizes = observedSizes
+        let ticket = generation, roots = roots, sizes = observedSizes, previous = priorFiles
         scanTask = Task { [weak self] in
-        let snapshot = await Task.detached(priority: .utility) { () -> ([DownloadFile], [String: Int64]) in
+        let snapshot = await Task.detached(priority: .utility) { () -> ([DownloadFile], [String: Int64], String?) in
         let keys: Set<URLResourceKey> = [.fileSizeKey, .totalFileAllocatedSizeKey, .contentModificationDateKey]
         var urls: [URL] = []
         for root in roots {
@@ -125,25 +125,33 @@ final class DownloadWatcher: ObservableObject {
                 : ext == "crdownload" ? .chrome : .finder
             return DownloadFile(
                 id: url.path,
-                name: url.deletingPathExtension().lastPathComponent,
+                name: isTemporary ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent,
                 size: size,
                 formattedSize: ByteCountFormatter.string(fromByteCount: size, countStyle: .file),
                 browser: browser,
                 url: url
             )
-        }.sorted { $0.size > $1.size }
+        }.sorted { $0.size == $1.size ? $0.id < $1.id : $0.size > $1.size }
         let measurements = Dictionary(urls.map { url in
             let values = try? url.resourceValues(forKeys: keys)
             return (url.path, Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0))
         }, uniquingKeysWith: { first, _ in first })
-        return (Array(files.prefix(40)), measurements)
+        // A temporary file disappearing can also mean a cancelled download.
+        // Confirm the final name exists before showing a success checkmark.
+        let completed = previous.values.first { file in
+            guard temporaryExtensions.contains(file.url.pathExtension.lowercased()),
+                  !FileManager.default.fileExists(atPath: file.url.path) else { return false }
+            let destination = file.url.deletingPathExtension()
+            return sizes[destination.path] == nil && FileManager.default.fileExists(atPath: destination.path)
+        }
+        return (Array(files.prefix(40)), measurements, completed?.name)
         }.value
         guard !Task.isCancelled, let self, ticket == generation, !locked,
               WorkspaceModeManager.shared.active?.hidesPrivateContent != true else { return }
         let files = snapshot.0
         let current = Dictionary(files.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if let completed = priorFiles.values.first(where: { current[$0.id] == nil }) {
-            recentlyCompletedName = completed.name
+        if let completed = snapshot.2, files.isEmpty {
+            recentlyCompletedName = completed
             completionTask?.cancel()
             completionTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(4))
@@ -151,9 +159,13 @@ final class DownloadWatcher: ObservableObject {
                 self?.recentlyCompletedName = nil
             }
         }
+        if !files.isEmpty, recentlyCompletedName != nil {
+            completionTask?.cancel()
+            recentlyCompletedName = nil
+        }
         priorFiles = current
         observedSizes = snapshot.1
-        downloadFiles = files
+        if downloadFiles != files { downloadFiles = files }
         timer?.invalidate(); timer = nil
         if !files.isEmpty {
             timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in Task { @MainActor in self?.scan() } }
@@ -168,6 +180,10 @@ final class NotchTimerManager: ObservableObject {
     static let shared = NotchTimerManager()
     @Published private(set) var endDate: Date?
     @Published private(set) var remainingSeconds = 0
+    private var duration: TimeInterval = 0
+    var fractionRemaining: Double {
+        duration > 0 ? min(1, Double(remainingSeconds) / duration) : 0
+    }
     @Published private(set) var label = "Timer"
     @Published private(set) var justFinished = false
     private var timer: Timer?
@@ -176,7 +192,8 @@ final class NotchTimerManager: ObservableObject {
 
     func start(minutes: Int, label: String? = nil) {
         self.label = label ?? "\(minutes)-minute timer"
-        endDate = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        duration = TimeInterval(minutes) * 60
+        endDate = Date().addingTimeInterval(duration)
         justFinished = false
         tick()
         timer?.invalidate()

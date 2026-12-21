@@ -222,6 +222,7 @@ struct GlassSegments<Option: Hashable>: View {
     let title: String
     @Binding var selection: Option
     let options: [Option]
+    var selectionTint: (Option) -> Color = { _ in .accentColor }
     var symbol: (Option) -> String? = { _ in nil }
     var isOptionEnabled: (Option) -> Bool = { _ in true }
     let label: (Option) -> String
@@ -244,7 +245,7 @@ struct GlassSegments<Option: Hashable>: View {
             let highlighted = dragLocation.flatMap { index(at: $0, width: width) } ?? selectedIndex
 
             ZStack(alignment: .center) {
-                selectionPill
+                selectionPill(tint: selectionTint(options.indices.contains(highlighted) ? options[highlighted] : selection))
                     .frame(width: max(0, cell - 2), height: 26)
                     .position(x: position + cell / 2, y: 13)
                     .animation(reduceMotion || performance.suppressAnimations || dragLocation != nil
@@ -309,12 +310,12 @@ struct GlassSegments<Option: Hashable>: View {
         .accessibilityRepresentation { nativePicker }
     }
 
-    private var selectionPill: some View {
+    private func selectionPill(tint: Color) -> some View {
         let showsFocus = focused && dragLocation == nil
         return Capsule()
-            .fill(Color.accentColor.opacity(contrast == .increased ? 0.38 : 0.25))
+            .fill(tint.opacity(contrast == .increased ? 0.38 : 0.25))
             .overlay {
-                Capsule().strokeBorder(showsFocus ? Color.accentColor : Color.primary.opacity(0.18),
+                Capsule().strokeBorder(showsFocus ? tint : Color.primary.opacity(0.18),
                                        lineWidth: showsFocus ? 1.5 : 1)
             }
     }

@@ -386,7 +386,18 @@ struct WhiteHouseThemeSettingsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityElement(children: .combine)
                     LabeledContent("Photo & accent style") {
-                        GlassSegments(title: "Photo & accent style", selection: style, options: WhiteHouseStyle.allCases) { $0.title }
+                        GlassSegments(
+                            title: "Photo & accent style",
+                            selection: style,
+                            options: WhiteHouseStyle.allCases,
+                            selectionTint: { option in
+                                switch option {
+                                case .neutral: .gray
+                                case .republican: .red
+                                case .democrat: .blue
+                                }
+                            }
+                        ) { $0.title }
                     }
                     .accessibilityHint("Changes the photo décor and theme accent. Keeps your selected room and Christmas setting.")
                     Toggle("Christmas decorations", isOn: christmas)

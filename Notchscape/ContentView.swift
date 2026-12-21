@@ -308,11 +308,10 @@ struct ContentView: View {
                 CGFloat($0.totalWidth) + 2 * cornerRadiusInsets.closed.bottom
             } ?? 640 // Keep the existing notchless chin width.
         } else if (upcomingCalendarActivity != nil || timerActivityIsVisible
-            || activeDownload != nil || activeWeatherAlert != nil)
+            || (!privacyActivityIsVisible && activeSportsGame == nil && activeAgentActivity == nil
+                && (activeDownload != nil || activityVisibility.completedDownload || activeWeatherAlert != nil)))
             && vm.notchState == .closed && !vm.hideOnClosed {
-            // Keep equal-width lanes on both sides so the hardware-notch gap
-            // remains centered even when the detail pill is only on the right.
-            chinWidth += 2 * (closedActivityDetailWidth + closedActivitySpacing)
+            chinWidth = compactActivityLayout.width + 2 * cornerRadiusInsets.closed.bottom
         } else if privacyActivityIsVisible && vm.notchState == .closed && !vm.hideOnClosed {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
         } else if activeAgentActivity != nil && vm.notchState == .closed && !vm.hideOnClosed {
@@ -637,12 +636,12 @@ struct ContentView: View {
                                 vm.notchState == .closed,
                                 !vm.hideOnClosed {
                           CalendarLiveActivity(event: event)
-                              .transition(.scale(scale: 0.9).combined(with: .opacity))
+                              .transition(.opacity)
                       } else if timerActivityIsVisible,
                                 vm.notchState == .closed,
                                 !vm.hideOnClosed {
                           TimerLiveActivity()
-                              .transition(.scale(scale: 0.9).combined(with: .opacity))
+                              .transition(.opacity)
                       } else if privacyActivityIsVisible,
                                 vm.notchState == .closed,
                                 !vm.hideOnClosed {
@@ -669,22 +668,15 @@ struct ContentView: View {
                                 !vm.hideOnClosed {
                           AgentLiveActivity(activity: activity)
                               .transition(agentActivityTransition)
-                      } else if let download = activeDownload,
-                                vm.notchState == .closed,
-                                !vm.hideOnClosed {
-                          DownloadLiveActivity(download: download, completedName: nil)
-                              .transition(.scale(scale: 0.9).combined(with: .opacity))
-                      } else if activityVisibility.completedDownload,
-                                let completedName = downloadWatcher.recentlyCompletedName,
-                                vm.notchState == .closed,
-                                !vm.hideOnClosed {
-                          DownloadLiveActivity(download: nil, completedName: completedName)
-                              .transition(.scale(scale: 0.9).combined(with: .opacity))
+                      } else if (activeDownload != nil || activityVisibility.completedDownload),
+                                vm.notchState == .closed, !vm.hideOnClosed {
+                          DownloadLiveActivity(download: activeDownload, completedName: downloadWatcher.recentlyCompletedName)
+                              .transition(.opacity)
                       } else if let weather = activeWeatherAlert,
                                 vm.notchState == .closed,
                                 !vm.hideOnClosed {
                           WeatherAlertLiveActivity(weather: weather)
-                              .transition(.scale(scale: 0.9).combined(with: .opacity))
+                              .transition(.opacity)
                       } else if vm.notchState == .closed && hasMusicActivity {
                           MusicLiveActivity()
                               .frame(alignment: .center)
@@ -1015,89 +1007,45 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    func CalendarLiveActivity(event: EventModel) -> some View {
-        let side = max(0, vm.effectiveClosedNotchHeight - 12)
-        let destination = event.meetingURL ?? event.calendarAppURL()
-
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: max(6, side * 0.28), style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color(red: 0.18, green: 0.62, blue: 1.0), .blue],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
-                Image(systemName: event.type.isReminder ? "checklist" : "calendar")
-                    .font(.system(size: max(10, side * 0.45), weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: side, height: side)
-            .shadow(color: .blue.opacity(0.4), radius: 6)
-            .frame(width: closedActivityDetailWidth, alignment: .trailing)
-
-            Rectangle()
-                .fill(.black)
-                .frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
-
-            Button {
-                if let destination { NSWorkspace.shared.open(destination) }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: event.type.isReminder ? "bell.fill" : event.meetingURL == nil ? "arrow.up.forward.app.fill" : "video.fill")
-                        .foregroundStyle(.blue)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(event.title)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text(event.start, style: .relative)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 9)
-                .frame(width: 154, height: side, alignment: .leading)
-                .liquidGlassCapsule()
-            }
-            .buttonStyle(.plain)
-            .disabled(destination == nil)
-        }
-        .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
-        .accessibilityLabel("Upcoming event \(event.title)")
+    private var compactActivityLayout: CompactActivityLayout {
+        let wing: CGFloat
+        if upcomingCalendarActivity != nil { wing = 116 }
+        else if timerActivityIsVisible { wing = 79 }
+        else if activeDownload != nil || downloadWatcher.recentlyCompletedName != nil { wing = 86 }
+        else { wing = 98 }
+        return CompactActivityLayout(gap: sportsUsesPhysicalNotchLayout ? vm.closedNotchSize.width : 0,
+                                     height: usesNotchlessIslandPresentation ? floatingIslandHeight : vm.effectiveClosedNotchHeight,
+                                     wing: wing)
     }
 
-    @ViewBuilder
-    func TimerLiveActivity() -> some View {
-        let side = max(0, vm.effectiveClosedNotchHeight - 12)
-        let finished = notchTimer.justFinished
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: max(6, side * 0.28), style: .continuous)
-                    .fill(finished ? Color.green.gradient : Color.orange.gradient)
-                Image(systemName: finished ? "checkmark" : "timer")
-                    .font(.system(size: max(10, side * 0.44), weight: .bold))
-                    .foregroundStyle(.white)
-                    .symbolEffect(.bounce, value: finished)
-            }
-            .frame(width: side, height: side)
-            .frame(width: closedActivityDetailWidth, alignment: .trailing)
-            Rectangle().fill(.black).frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
-            Button { notchTimer.cancel() } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(finished ? "Timer finished" : notchTimer.label)
-                        .font(.caption2.weight(.semibold)).lineLimit(1)
-                    Text(finished ? "Done" : timerText(notchTimer.remainingSeconds))
-                        .font(.caption.monospacedDigit()).foregroundStyle(finished ? .green : .orange)
-                }
-                .padding(.horizontal, 10)
-                .frame(width: 154, height: side, alignment: .leading)
-                .liquidGlassCapsule(tint: finished ? .green : .orange)
-            }
-            .buttonStyle(.plain)
-            .help("Click to cancel")
+    private func CalendarLiveActivity(event: EventModel) -> some View {
+        let destination = event.meetingURL ?? event.calendarAppURL()
+        let icon = event.type.isReminder ? "checklist" : "calendar"
+        return Button {
+            if let destination { NSWorkspace.shared.open(destination) }
+        } label: {
+            CompactActivityRow(layout: compactActivityLayout, symbol: icon, tint: .red,
+                               title: event.title, detail: Text(event.start, style: .time), neutralDetail: true)
         }
-        .frame(height: vm.effectiveClosedNotchHeight)
+        .buttonStyle(.plain)
+        .disabled(destination == nil)
+        .help(event.meetingURL == nil ? event.title : "Join \(event.title)")
+    }
+
+    private func TimerLiveActivity() -> some View {
+        let finished = notchTimer.justFinished
+        let time = finished ? "Done" : timerText(notchTimer.remainingSeconds)
+        return Button { notchTimer.cancel() } label: {
+            CompactActivityRow(layout: compactActivityLayout, symbol: finished ? "checkmark.circle.fill" : "timer",
+                               tint: finished ? .green : .orange, title: notchTimer.label == "Focus timer" ? "Focus" : "Timer",
+                               detail: Text(time),
+                               numericValue: finished ? nil : time,
+                               countsDown: true, motion: activityMotion,
+                               fraction: finished ? nil : notchTimer.fractionRemaining)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(notchTimer.label), \(time)")
+        .help(finished ? "Dismiss timer" : "Cancel \(notchTimer.label)")
     }
 
     private func timerText(_ seconds: Int) -> String {
@@ -1130,44 +1078,27 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    func DownloadLiveActivity(download: DownloadFile?, completedName: String?) -> some View {
-        let side = max(0, vm.effectiveClosedNotchHeight - 12)
-        let finished = completedName != nil
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: max(6, side * 0.28), style: .continuous)
-                    .fill(finished ? Color.green.gradient : Color.blue.gradient)
-                Image(systemName: finished ? "checkmark" : "arrow.down")
-                    .font(.system(size: max(10, side * 0.44), weight: .bold)).foregroundStyle(.white)
-                    .symbolEffect(.bounce, value: finished)
-            }
-            .frame(width: side, height: side)
-            .frame(width: closedActivityDetailWidth, alignment: .trailing)
-            Rectangle().fill(.black).frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
-            Button {
-                if let download { downloadWatcher.reveal(download) }
-            } label: {
-                HStack(spacing: 7) {
-                    if finished {
-                        Image(systemName: "checkmark").foregroundStyle(.green)
-                            .accessibilityHidden(true)
-                    } else {
-                        ProgressView().controlSize(.mini)
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(finished ? "Download finished" : "Downloading")
-                            .font(.caption2.weight(.semibold))
-                        Text(completedName ?? download?.name ?? "File")
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 9)
-                .frame(width: 154, height: side, alignment: .leading)
-                .liquidGlassCapsule()
+    private func DownloadLiveActivity(download: DownloadFile?, completedName: String?) -> some View {
+        if let download {
+            let count = downloadWatcher.downloadFiles.count
+            let title = count > 1 ? "\(count) files" : CompactActivityRow.fileLabel(download.name)
+            let size = count > 1
+                ? ByteCountFormatter.string(fromByteCount: downloadWatcher.downloadFiles.reduce(0) { $0 + $1.size }, countStyle: .file)
+                : download.formattedSize
+            Button { downloadWatcher.reveal(download) } label: {
+                CompactActivityRow(layout: compactActivityLayout, symbol: "arrow.down.to.line",
+                                   tint: .cyan, title: title, detail: Text(size),
+                                   numericValue: size, motion: activityMotion)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Downloading \(count > 1 ? title : download.name), \(size)")
+            .help("Show \(download.name) in Finder")
+        } else if let completedName {
+            CompactActivityRow(layout: compactActivityLayout, symbol: "checkmark.circle.fill",
+                               tint: .green, title: CompactActivityRow.fileLabel(completedName), detail: Text("Saved"))
+                .accessibilityLabel("Saved \(completedName)")
+                .help(completedName)
         }
-        .frame(height: vm.effectiveClosedNotchHeight)
     }
 
     @ViewBuilder
@@ -1344,30 +1275,10 @@ struct ContentView: View {
         )
     }
 
-    @ViewBuilder
-    func WeatherAlertLiveActivity(weather: WeatherSnapshot) -> some View {
-        let side = max(0, vm.effectiveClosedNotchHeight - 12)
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: max(6, side * 0.28), style: .continuous)
-                    .fill(Color.indigo.gradient)
-                Image(systemName: weather.symbol)
-                    .symbolRenderingMode(.multicolor)
-                    .font(.system(size: max(10, side * 0.46), weight: .semibold))
-            }
-            .frame(width: side, height: side)
-            .frame(width: closedActivityDetailWidth, alignment: .trailing)
-            Rectangle().fill(.black).frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Weather alert").font(.caption2.weight(.semibold))
-                Text("\(weather.condition) • \(weather.temperature, specifier: "%.0f")°")
-                    .font(.caption2).foregroundStyle(.indigo).lineLimit(1)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: 154, height: side, alignment: .leading)
-            .liquidGlassCapsule(tint: .indigo, interactive: false)
-        }
-        .frame(height: vm.effectiveClosedNotchHeight)
+    private func WeatherAlertLiveActivity(weather: WeatherSnapshot) -> some View {
+        CompactActivityRow(layout: compactActivityLayout, symbol: weather.symbol, tint: .yellow,
+                           title: weather.condition, detail: Text("\(weather.temperature, specifier: "%.0f")°"), multicolor: true)
+            .accessibilityLabel("Weather alert, \(weather.condition), \(weather.temperature, specifier: "%.0f")°")
     }
 
     @ViewBuilder
@@ -1798,4 +1709,86 @@ struct GeneralDropTargetDelegate: DropDelegate {
     return ContentView()
         .environmentObject(vm)
         .frame(width: vm.notchSize.width, height: vm.notchSize.height)
+}
+
+/// Equal wings keep the camera centered. On an island the two labels share one row.
+private struct CompactActivityLayout {
+    let gap: CGFloat
+    let height: CGFloat
+    let wing: CGFloat
+    var width: CGFloat { gap > 0 ? gap + 2 * wing : wing + 78 }
+}
+
+private struct CompactActivityRow: View {
+    let layout: CompactActivityLayout
+    let symbol: String
+    let tint: Color
+    let title: String
+    let detail: Text
+    var numericValue: String?
+    var countsDown = false
+    var motion: Animation?
+    var fraction: Double?
+    var multicolor = false
+    var neutralDetail = false
+
+    // Keep the compact state legible even when the filename is very long.
+    static func fileLabel(_ name: String) -> String {
+        let ext = (name as NSString).pathExtension
+        guard (1...5).contains(ext.count), ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            return "File"
+        }
+        return ext.uppercased()
+    }
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var compact: Bool { layout.height < 23 }
+    private var iconSize: CGFloat { compact ? 13 : 17 }
+
+    @ViewBuilder private var glyph: some View {
+        if let fraction {
+            ZStack {
+                Circle().stroke(tint.opacity(contrast == .increased ? 0.55 : 0.28), lineWidth: 2)
+                Circle().trim(from: 0, to: fraction)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(motion, value: fraction)
+            }
+            .frame(width: iconSize - 2, height: iconSize - 2)
+        } else {
+            Image(systemName: symbol)
+                .symbolRenderingMode(multicolor ? .multicolor : .monochrome)
+                .font(.system(size: iconSize - 1, weight: .semibold))
+                .foregroundStyle(tint)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                glyph.frame(width: iconSize).accessibilityHidden(true)
+                Text(title)
+                    .font(compact ? .caption.weight(.medium) : .callout.weight(.medium))
+                    .foregroundStyle(contrast == .increased ? Color.white : .white.opacity(0.88))
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, alignment: layout.gap > 0 ? .trailing : .leading)
+            if layout.gap > 0 { Color.clear.frame(width: layout.gap) }
+            detail
+                .font(.system(compact ? .caption : .body, design: .rounded, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(contrast == .increased || multicolor || neutralDetail ? Color.white : tint)
+                .contentTransition(numericValue == nil || motion == nil ? .identity : .numericText(countsDown: countsDown))
+                .animation(motion, value: numericValue)
+                .padding(.horizontal, 4)
+                .frame(width: layout.gap > 0 ? layout.wing : 78,
+                       alignment: layout.gap > 0 ? .leading : .trailing)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(compact ? 0.92 : 0.88)
+        .frame(width: layout.width, height: layout.height)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
 }
