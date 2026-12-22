@@ -22,7 +22,17 @@ private let usageDashboardOpenHeight: CGFloat = 230
 let windowSize: CGSize = .init(width: openNotchSize.width, height: usageDashboardOpenHeight + shadowPadding)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
-@MainActor func getOpenNotchSize(for view: NotchViews = .home) -> CGSize {
+@MainActor func showsFocusedHomeMusic(on view: NotchViews, isPlaying: Bool, musicAllowed: Bool) -> Bool {
+    let enabled = Defaults[.focusedHomeMusic] ?? (Defaults[.appTheme] == .glass)
+    return view == .home && enabled && isPlaying && musicAllowed
+}
+
+@MainActor func getOpenNotchSize(for view: NotchViews = .home, showsFullHome: Bool = false) -> CGSize {
+    let mode = WorkspaceModeManager.shared.active
+    if !showsFullHome && showsFocusedHomeMusic(on: view, isPlaying: MusicManager.shared.isPlaying,
+                             musicAllowed: mode?.hidesPrivateContent != true && (mode?.allows(.music) ?? true)) {
+        return CGSize(width: 440, height: 208)
+    }
     let hidden = Defaults[.hiddenHomeWidgets]
     let base = Defaults[.weatherEnabled] && !Defaults[.weatherOnLiveTab] && !hidden.contains(.weather)
         ? weatherHomeOpenNotchSize

@@ -370,7 +370,13 @@ struct NotchAccountConfiguration {
         let coordinator = NotchscapeCoordinator.shared
         values["alwaysShowTabs"] = .bool(coordinator.alwaysShowTabs)
         values["openLastTabByDefault"] = .bool(coordinator.openLastTabByDefault)
-        values["appTheme"] = .string(Defaults[.appTheme].rawValue)
+        // Glass is local so existing cloud clients never receive an unknown theme.
+        let theme = Defaults[.appTheme]
+        if theme == .glass {
+            values["appTheme"] = baseline?.values["appTheme"]
+        } else {
+            values["appTheme"] = .string(theme.rawValue)
+        }
         values["appIconVariant"] = .string(Defaults[.appIconVariant].rawValue)
         values["seasonHemisphere"] = .string(Defaults[.seasonHemisphere].rawValue)
         values["batteryPresentation"] = .string(Defaults[.batteryPresentation].rawValue)
@@ -450,7 +456,8 @@ struct NotchAccountConfiguration {
         if case .bool(let value) = document.values["openLastTabByDefault"] {
             coordinator.openLastTabByDefault = value && coordinator.alwaysShowTabs
         }
-        if case .string(let raw) = document.values["appTheme"], let value = AppTheme(rawValue: raw) {
+        if Defaults[.appTheme] != .glass,
+           case .string(let raw) = document.values["appTheme"], let value = AppTheme(rawValue: raw) {
             Defaults[.appTheme] = value
             if let variant = value.whiteHouseVariant { Defaults[.whiteHousePreferredVariant] = variant }
         }

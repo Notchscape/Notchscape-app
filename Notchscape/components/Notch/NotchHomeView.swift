@@ -222,6 +222,7 @@ struct AlbumArtView: View {
 
 struct MusicControlsView: View {
     var showsTrackInfo = true
+    var usesFocusedLayout = false
     @ObservedObject private var performance = AppPerformanceManager.shared
     @ObservedObject var musicManager = MusicManager.shared
         @EnvironmentObject var vm: NotchscapeViewModel
@@ -234,7 +235,11 @@ struct MusicControlsView: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            if showsTrackInfo { songInfoAndSlider }
+            if showsTrackInfo {
+                songInfoAndSlider
+            } else if usesFocusedLayout && !musicManager.isPlayerIdle && musicManager.songDuration.isFinite && musicManager.songDuration > 0 {
+                musicSlider
+            }
             slotToolbar
         }
         .buttonStyle(PlainButtonStyle())
@@ -314,24 +319,59 @@ struct MusicControlsView: View {
                 timestampDate: musicManager.timestampDate,
                 elapsedTime: musicManager.elapsedTime,
                 playbackRate: musicManager.playbackRate,
-                isPlaying: musicManager.isPlaying
+                isPlaying: musicManager.isPlaying,
+                putsTimeBesideTrack: usesFocusedLayout
             ) { newValue in
                 MusicManager.shared.seek(to: newValue)
             }
-            .padding(.top, 5)
-            .frame(height: 36)
+            .padding(.top, usesFocusedLayout ? 0 : 5)
+            .frame(height: usesFocusedLayout ? 24 : 36)
         }
     }
 
     private var slotToolbar: some View {
-        let slots = activeSlots
+        let slots: [MusicControlButton] = usesFocusedLayout ? [.shuffle, .previous, .playPause, .next] : activeSlots
         return HStack(spacing: 6) {
             ForEach(Array(slots.enumerated()), id: \.offset) { index, slot in
-                slotView(for: slot)
-                    .frame(alignment: .center)
+                if usesFocusedLayout {
+                    focusedTransport(slot)
+                } else {
+                    slotView(for: slot)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
+    }
+
+    @ViewBuilder
+    private func focusedTransport(_ slot: MusicControlButton) -> some View {
+        switch slot {
+        case .shuffle:
+            playbackButton("shuffle", label: "Shuffle") { musicManager.toggleShuffle() }
+                .foregroundStyle(musicManager.isShuffled ? Color.accentColor : .secondary)
+                .accessibilityAddTraits(musicManager.isShuffled ? .isSelected : [])
+        case .previous:
+            playbackButton("backward.end.fill", label: "Previous track", action: musicManager.previousTrack)
+        case .playPause:
+            playbackButton(musicManager.isPlaying ? "pause.fill" : "play.fill",
+                           label: musicManager.isPlaying ? "Pause" : "Play", action: musicManager.togglePlay)
+        case .next:
+            playbackButton("forward.end.fill", label: "Next track", action: musicManager.nextTrack)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func playbackButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.callout.weight(.semibold))
+                .frame(width: 32, height: 30)
+                .contentShape(.rect)
+        }
+        .buttonStyle(NotchPressFeedback())
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     private var activeSlots: [MusicControlButton] {
@@ -539,18 +579,99 @@ struct VolumeControlView: View {
     }
 }
 
+private struct CompactHomeMusicPlayer: View {
+    @ObservedObject private var battery = BatteryStatusViewModel.shared
+    @Default(.showBatteryIndicator) private var showBatteryIndicator
+    @ObservedObject private var music = MusicManager.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button {
+                if music.isPlayerIdle || music.bundleIdentifier == nil {
+                    let workspace = NSWorkspace.shared
+                    if let url = workspace.urlForApplication(withBundleIdentifier: "com.apple.Music") {
+                        workspace.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                    }
+                } else {
+                    music.openMusicApp()
+                }
+            } label: {
+                Group {
+                    if music.isPlayerIdle {
+                        Image(systemName: "music.note")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(.white.opacity(0.08))
+                    } else {
+                        Image(nsImage: music.albumArt)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .clipShape(.rect(cornerRadius: 9))
+            }
+            .buttonStyle(NotchPressFeedback())
+            .accessibilityLabel(music.isPlayerIdle ? "Open Apple Music" : "Open music app")
+            .help(music.isPlayerIdle ? "Open Apple Music" : "Open music app")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(music.isPlayerIdle ? "Not Playing" : music.songTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                if !music.isPlayerIdle && !music.artistName.isEmpty {
+                    Text(music.artistName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .layoutPriority(1)
+
+            if showBatteryIndicator && battery.dataAvailable {
+                Label {
+                    Text((Double(battery.levelBattery) / 100).formatted(.percent.precision(.fractionLength(0))))
+                        .monospacedDigit()
+                } icon: {
+                    Image(systemName: battery.isCharging ? "battery.100percent.bolt" : "battery.75percent")
+                        .foregroundStyle(battery.isCharging ? Color.green : Color.secondary)
+                }
+                .font(.caption.weight(.semibold))
+                .labelStyle(.titleAndIcon)
+                .fixedSize()
+                .accessibilityLabel("Battery \(Int(battery.levelBattery.rounded())) percent")
+            }
+
+
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 365)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Now Playing")
+    }
+
+
+}
+
 // MARK: - Main View
 
 struct NotchHomeView: View {
     @EnvironmentObject var vm: NotchscapeViewModel
     @ObservedObject private var modes = WorkspaceModeManager.shared
+    @ObservedObject private var performance = AppPerformanceManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var webcamManager = WebcamManager.shared
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var coordinator = NotchscapeCoordinator.shared
     let albumArtNamespace: Namespace.ID
+    var showsFocusedPlayer = false
     @Default(.weatherTilePosition) private var weatherTilePosition
     @Default(.weatherOnLiveTab) private var weatherOnLiveTab
     @Default(.appTheme) private var appTheme
+    @Default(.homeTileTransparency) private var homeTileTransparency
 
     @Default(.homeWidgetOrder) private var widgetOrder
     @Default(.hiddenHomeWidgets) private var hiddenWidgets
@@ -562,7 +683,11 @@ struct NotchHomeView: View {
     var body: some View {
         Group {
             if !coordinator.firstLaunch {
-                mainContent
+                if showsFocusedPlayer {
+                    glassHome
+                } else {
+                    mainContent
+                }
             }
         }
         // simplified: use a straightforward opacity transition
@@ -574,7 +699,7 @@ struct NotchHomeView: View {
                     vm.isEditingHomeLayout.toggle()
                     widgetOrder = HomeLayoutPolicy.normalized(widgetOrder, legacyWeatherPosition: weatherTilePosition.rawValue)
                 }
-            }.disabled(modes.active?.homePriority.isEmpty == false)
+            }.disabled(showsFocusedPlayer || modes.active?.homePriority.isEmpty == false)
             Menu("Show Tiles") {
                 ForEach(HomeWidget.allCases) { widget in
                     Toggle(widget.title, isOn: Binding(get: { visibleWidgets.contains(widget) }, set: { show in
@@ -586,6 +711,7 @@ struct NotchHomeView: View {
                     }))
                 }
             }
+            .disabled(showsFocusedPlayer)
             Divider()
             if quickNotesEnabled {
                 Button("New Quick Note…", systemImage: "square.and.pencil") {
@@ -598,6 +724,42 @@ struct NotchHomeView: View {
             }
             Button("Open Tools…", systemImage: "square.grid.2x2") { NotchToolsWindowController.shared.show() }
         }
+    }
+
+    private var glassHome: some View {
+        VStack(spacing: 7) {
+            VStack(spacing: 0) {
+                CompactHomeMusicPlayer()
+                MusicControlsView(showsTrackInfo: false, usesFocusedLayout: true)
+                    .padding(.horizontal, 10)
+            }
+            .padding(.bottom, 5)
+            .notchGlassSurface(
+                in: RoundedRectangle(cornerRadius: 17),
+                tint: .black,
+                interactive: false,
+                overArtwork: true,
+                tintStrength: 0.32 * (1 - HomeTileSurfacePolicy.boundedTransparency(homeTileTransparency)),
+                opaqueFill: Color(white: 0.13)
+            )
+
+            Button {
+                withAnimation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.selection) {
+                    vm.showsFullHomeDuringPlayback = true
+                }
+            } label: {
+                Text("Expand Home")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 26)
+                    .contentShape(.capsule)
+                    .background(Color(white: 0.14), in: .capsule)
+            }
+            .buttonStyle(NotchPressFeedback())
+            .help("Show all Home tiles and tabs")
+        }
+        .frame(maxWidth: .infinity)
+        .environment(\.colorScheme, .dark)
     }
 
     private var shouldShowCamera: Bool {
@@ -784,13 +946,13 @@ struct MusicSliderView: View {
     let elapsedTime: Double
     let playbackRate: Double
     let isPlaying: Bool
+    var putsTimeBesideTrack = false
     var onValueChange: (Double) -> Void
 
     private var safeDuration: Double { duration.isFinite ? max(0, duration) : 0 }
     private var usesLightsaber: Bool { appTheme.isStarWars && lightsaberMusicBar }
 
-    var body: some View {
-        VStack {
+    private var seekTrack: some View {
             Group {
                 if usesLightsaber {
                     LightsaberSlider(value: $sliderValue, duration: safeDuration,
@@ -814,18 +976,35 @@ struct MusicSliderView: View {
             .frame(height: usesLightsaber ? 14 : 18, alignment: .center)
             .accessibilityLabel("Playback position")
             .accessibilityValue("\(timeString(from: sliderValue)) of \(timeString(from: duration))")
+    }
 
-            HStack {
-                Text(timeString(from: sliderValue))
-                Spacer()
-                Text(timeString(from: duration))
+    private var timeLabelsColor: Color {
+        Defaults[.playerColorTinting]
+            ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.6) : .gray
+    }
+
+    var body: some View {
+        Group {
+            if putsTimeBesideTrack {
+                HStack(spacing: 8) {
+                    Text(timeString(from: sliderValue)).fixedSize()
+                    seekTrack
+                    Text(timeString(from: duration)).fixedSize()
+                }
+                .font(.caption.monospacedDigit().weight(.medium))
+                .foregroundStyle(.secondary)
+            } else {
+                VStack {
+                    seekTrack
+                    HStack {
+                        Text(timeString(from: sliderValue))
+                        Spacer()
+                        Text(timeString(from: duration))
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(timeLabelsColor)
+                }
             }
-            .fontWeight(.medium)
-            .foregroundColor(
-                Defaults[.playerColorTinting]
-                    ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.6) : .gray
-            )
-            .font(.caption)
         }
         .onChange(of: currentDate) {
            guard !dragging, timestampDate.timeIntervalSince(lastDragged) > -1 else { return }

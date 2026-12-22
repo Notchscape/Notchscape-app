@@ -177,6 +177,7 @@ enum AppIconVariant: String, CaseIterable, Defaults.Serializable, Identifiable {
 
 enum AppTheme: String, CaseIterable, Defaults.Serializable, Identifiable {
     case system
+    case glass
     case autumn
     case halloween
     case christmas
@@ -220,6 +221,7 @@ enum AppTheme: String, CaseIterable, Defaults.Serializable, Identifiable {
         if let scene = cityscapeScene { return "\(scene.collection.title) · \(scene.title)" }
         return switch self {
         case .system: "System"
+        case .glass: "Glass"
         case .autumn: "Fall"
         case .halloween: "Halloween"
         case .christmas: "Christmas"
@@ -240,6 +242,7 @@ enum AppTheme: String, CaseIterable, Defaults.Serializable, Identifiable {
         if isCityscape { return "building.2" }
         return switch self {
         case .system: "apple.logo"
+        case .glass: "music.note"
         case .autumn: "leaf.fill"
         case .halloween: "moon.stars.fill"
         case .christmas: "tree.fill"
@@ -323,6 +326,7 @@ enum AppTheme: String, CaseIterable, Defaults.Serializable, Identifiable {
         if isCityscape { return "Cities and historic landmarks in evening light" }
         return switch self {
         case .system: "Classic Mac appearance"
+        case .glass: "A translucent Home with an optional focused music player"
         case .autumn: "Golden leaves and a warm cabin"
         case .halloween: "Pumpkin glow and candlelight"
         case .christmas: "Tree lights and a cozy fireplace"

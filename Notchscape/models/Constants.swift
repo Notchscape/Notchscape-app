@@ -157,6 +157,7 @@ extension Defaults.Keys {
     static let lightsaberCustomColorData = Key<Data?>("lightsaberCustomColorData", default: nil)
     static let homeTileStyle = Key<HomeTileStyle>("homeTileStyle", default: .native)
     static let homeTileTransparency = Key<Double>("homeTileTransparency", default: 0)
+    static let focusedHomeMusic = Key<Bool?>("focusedHomeMusic", default: nil)
     static let homeWidgetOrder = Key<[HomeWidget]>("homeWidgetOrder", default: [])
     static let hiddenHomeWidgets = Key<Set<HomeWidget>>("hiddenHomeWidgets", default: [])
     static let quickActions = Key<[NotchQuickAction]>("quickActions", default: [])

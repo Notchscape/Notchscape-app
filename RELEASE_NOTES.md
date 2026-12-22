@@ -1,3 +1,9 @@
+# Notchscape 2.9.19
+
+- Focus Home on music from Media settings. While a track is playing, see album art, battery, a seek bar and playback controls in one glass card. Select **Expand Home** to bring back your regular tabs and widgets.
+- The focused player works with any theme and keeps its background. Glass Transparency adjusts the music card.
+- Choose a Music Only, Music & Calendar, or Daily Overview preset in Appearance → Home Layout.
+
 # Notchscape 2.9.18
 
 Downloads now show the file type and transfer size beside the notch. Timers have a progress ring and a steady countdown. Both use smoother opening and closing animations.

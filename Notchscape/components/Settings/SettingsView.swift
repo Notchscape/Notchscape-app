@@ -1197,6 +1197,8 @@ struct HUD: View {
 }
 
 struct Media: View {
+    @Default(.focusedHomeMusic) private var focusedHomeMusic
+    @Default(.appTheme) private var appTheme
     @Default(.waitInterval) var waitInterval
     @Default(.mediaController) var mediaController
     @ObservedObject var coordinator = NotchscapeCoordinator.shared
@@ -1211,6 +1213,16 @@ struct Media: View {
         Form {
             Section {
                 SettingsSubpageLink(destinationID: "MediaAppearance")
+            }
+            Section("Home player") {
+                Toggle("Focus Home on music while playing", isOn: Binding(
+                    get: { focusedHomeMusic ?? (appTheme == .glass) },
+                    set: { focusedHomeMusic = $0 }
+                ))
+                .toggleStyle(CompactSwitchToggleStyle())
+                Text("Shows Now Playing and battery on Home. Works with any theme and returns to your regular layout when playback pauses or stops.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Section {
                 Picker("Music Source", selection: $mediaController) {
@@ -2412,6 +2424,10 @@ private struct ThemePreviewCard: View {
                         HomeThemeScene(theme: theme, vaderArtwork: starWarsVaderArtwork,
                                        imageAlignment: theme.isStarWars ? .topTrailing : .center,
                                        preserveEntirePhoto: true)
+                    } else if theme == .glass {
+                        Rectangle().fill(.secondary.opacity(0.16))
+                            .notchGlassSurface(in: RoundedRectangle(cornerRadius: 11), interactive: false)
+                            .environment(\.colorScheme, .dark)
                     } else {
                         LinearGradient(colors: [theme == .autumn ? Color.brown.opacity(0.75) : .black, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
                     }
@@ -2429,7 +2445,9 @@ private struct ThemePreviewCard: View {
                             Image(systemName: "forward.fill")
                         }.font(.system(size: 8))
                     }
-                    Image(systemName: "calendar").font(.system(size: 22, weight: .light))
+                    if theme != .glass {
+                        Image(systemName: "calendar").font(.system(size: 22, weight: .light))
+                    }
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(.white)

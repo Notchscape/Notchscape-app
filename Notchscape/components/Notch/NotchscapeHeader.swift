@@ -74,6 +74,16 @@ struct NotchscapeHeader: View {
         (vm.notchSize.width - vm.closedNotchSize.width) / 2 - 24
     }
 
+    private var accessorySpacing: CGFloat {
+        appTheme == .glass && coordinator.currentView == .home ? 8 : 4
+    }
+
+    private var glassCameraClearance: CGFloat {
+        guard appTheme == .glass, coordinator.currentView == .home, let physicalNotch else { return 0 }
+        return 14 + max(0, -CGFloat(physicalNotch.centerOffset))
+            + max(0, (CGFloat(physicalNotch.width) - vm.closedNotchSize.width) / 2)
+    }
+
     private var showsSnowControl: Bool {
         desktopSnowEnabled && vm.notchState == .open && leftControlWidth >= 180
     }
@@ -89,7 +99,7 @@ struct NotchscapeHeader: View {
             HStack {
                 if (!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.boringShelf] {
                     TabSelectionView(availableWidth: vm.notchState == .open
-                        ? max(0, leftControlWidth - (showsSnowControl ? 36 : 0) - (headerDecoration == nil ? 0 : 32))
+                        ? max(0, leftControlWidth - glassCameraClearance - (showsSnowControl ? 36 : 0) - (headerDecoration == nil ? 0 : 32))
                         : 140)
                 } else if vm.notchState == .open {
                     EmptyView()
@@ -110,6 +120,7 @@ struct NotchscapeHeader: View {
                         .allowsHitTesting(false)
                 }
             }
+            .padding(.trailing, glassCameraClearance)
             .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(vm.notchState == .closed ? 0 : 1)
             // The outer notch mask owns reveal; do not alpha-tween live glass.
@@ -162,8 +173,8 @@ struct NotchscapeHeader: View {
                     }
             }
 
-            NotchGlassControlGroup(spacing: 4) {
-                HStack(alignment: .center, spacing: 4) {
+            NotchGlassControlGroup(spacing: accessorySpacing) {
+                HStack(alignment: .center, spacing: accessorySpacing) {
                 if vm.notchState == .open {
                     if vm.isEditingHomeLayout && coordinator.currentView == .home {
                         Button {

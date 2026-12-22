@@ -57,6 +57,7 @@ class NotchscapeViewModel: NSObject, ObservableObject {
     @Published var screenUUID: String?
 
     @Published var notchSize: CGSize = getClosedNotchSize()
+    @Published var showsFullHomeDuringPlayback = false
     @Published var isEditingHomeLayout = false
     @Published var draggedHomeWidget: HomeWidget?
     @Published var closedNotchSize: CGSize = getClosedNotchSize()
@@ -216,7 +217,7 @@ class NotchscapeViewModel: NSObject, ObservableObject {
     }
 
     func open() {
-        self.notchSize = getOpenNotchSize(for: coordinator.currentView)
+        self.notchSize = getOpenNotchSize(for: coordinator.currentView, showsFullHome: showsFullHomeDuringPlayback)
         self.notchState = .open
         
         // Force music information update when notch is opened
@@ -225,7 +226,7 @@ class NotchscapeViewModel: NSObject, ObservableObject {
 
     func refreshOpenNotchSize() {
         guard notchState == .open else { return }
-        notchSize = getOpenNotchSize(for: coordinator.currentView)
+        notchSize = getOpenNotchSize(for: coordinator.currentView, showsFullHome: showsFullHomeDuringPlayback)
     }
 
     func close() {
@@ -238,6 +239,7 @@ class NotchscapeViewModel: NSObject, ObservableObject {
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
         self.closedNotchSize = self.notchSize
         self.notchState = .closed
+        self.showsFullHomeDuringPlayback = false
         self.isBatteryPopoverActive = false
         if wasOpen && self.coordinator.sneakPeek.type != .music {
             self.coordinator.sneakPeek.show = false

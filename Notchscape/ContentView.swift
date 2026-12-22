@@ -73,6 +73,17 @@ struct ContentView: View {
     @Default(.sportsActivitiesEnabled) private var sportsActivitiesEnabled
     @Default(.nonNotchPresentation) private var nonNotchPresentation
     @Default(.appTheme) private var appTheme
+    @Default(.focusedHomeMusic) private var focusedHomeMusic
+
+    private var wantsFocusedPlayer: Bool {
+        showsFocusedHomeMusic(on: coordinator.currentView, isPlaying: musicManager.isPlaying,
+                              musicAllowed: modes.active?.hidesPrivateContent != true && modeAllows(.music))
+    }
+    private var showsFocusedPlayer: Bool {
+        wantsFocusedPlayer && !vm.showsFullHomeDuringPlayback
+    }
+    @Default(.homeTileTransparency) private var homeTileTransparency
+    @Environment(\.accessibilityReduceTransparency) private var reduceGlassTransparency
     @Default(.starWarsVaderArtwork) private var starWarsVaderArtwork
     @Default(.useCustomAccentColor) private var useCustomAccentColor
     @Default(.customAccentColorData) private var customAccentColorData
@@ -336,7 +347,7 @@ struct ContentView: View {
     var body: some View {
         // Render the selected page and its frame together. The view model's
         // size can still update separately for pointer routing.
-        let expandedSize = getOpenNotchSize(for: coordinator.currentView)
+        let expandedSize = getOpenNotchSize(for: coordinator.currentView, showsFullHome: vm.showsFullHomeDuringPlayback)
         let isOpen = vm.notchState == .open
         // Calculate scale based on gesture progress only
         let gestureScale: CGFloat = {
@@ -370,12 +381,56 @@ struct ContentView: View {
                     )
                     .background {
                         ZStack(alignment: .top) {
-                            sportsUsesFloatingIsland ? Color.clear : Color.black
-                            if appTheme.hasHomeScene {
-                                ExpandedMenuThemeBackground(theme: appTheme, vaderArtwork: starWarsVaderArtwork,
-                                    size: expandedSize,
-                                    isExpanded: isOpen,
-                                    isHome: coordinator.currentView == .home)
+                            if isOpen && (showsFocusedPlayer || (appTheme == .glass && coordinator.currentView == .home)) {
+                                Group {
+                                    if showsFocusedPlayer {
+                                        Color.black
+                                    } else {
+                                        Color.clear
+                                            .notchGlassSurface(in: Rectangle(), interactive: false,
+                                                               overArtwork: true, opaqueFill: .black)
+                                            .environment(\.colorScheme, .dark)
+                                    }
+                                }
+                                    .overlay {
+                                        if appTheme.hasHomeScene {
+                                            ExpandedMenuThemeBackground(theme: appTheme, vaderArtwork: starWarsVaderArtwork,
+                                                size: expandedSize, isExpanded: true, isHome: true)
+                                        }
+                                    }
+                                    .overlay {
+                                        GeometryReader { geometry in
+                                            let height = max(1, geometry.size.height)
+                                            let capHeight = displayGeometry?.reportedTopGap?.height
+                                                ?? vm.closedNotchSize.height
+                                            let darkEnd = min(1, max(0, capHeight / height))
+                                            let fadeLength = min(1 - darkEnd, 48 / height)
+                                            let transparency = HomeTileSurfacePolicy.boundedTransparency(homeTileTransparency)
+                                            let glassShadeOpacity: Double = if showsFocusedPlayer {
+                                                0.60
+                                            } else if reduceGlassTransparency || performance.reduceTransparency {
+                                                1
+                                            } else {
+                                                0.30 * (1 - transparency)
+                                            }
+                                            let glassShade = Color.black.opacity(glassShadeOpacity)
+                                            LinearGradient(stops: [
+                                                .init(color: .black, location: 0),
+                                                .init(color: .black, location: darkEnd),
+                                                .init(color: .black.opacity(0.9 + 0.1 * glassShadeOpacity), location: darkEnd + fadeLength * 0.2),
+                                                .init(color: .black.opacity(0.5 + 0.5 * glassShadeOpacity), location: darkEnd + fadeLength * 0.5),
+                                                .init(color: .black.opacity(0.1 + 0.9 * glassShadeOpacity), location: darkEnd + fadeLength * 0.8),
+                                                .init(color: glassShade, location: darkEnd + fadeLength),
+                                                .init(color: glassShade, location: 1)
+                                            ], startPoint: .top, endPoint: .bottom)
+                                        }
+                                    }
+                            } else {
+                                sportsUsesFloatingIsland ? Color.clear : Color.black
+                                if appTheme.hasHomeScene {
+                                    ExpandedMenuThemeBackground(theme: appTheme, vaderArtwork: starWarsVaderArtwork,
+                                        size: expandedSize, isExpanded: isOpen, isHome: coordinator.currentView == .home)
+                                }
                             }
                         }
                         .padding(.bottom, vm.notchState == .closed && vm.effectiveClosedNotchHeight == 0 ? 10 : 0)
@@ -491,7 +546,7 @@ struct ContentView: View {
                                 Defaults[.homeWidgetOrder] = HomeLayoutPolicy.normalized(Defaults[.homeWidgetOrder],
                                     legacyWeatherPosition: Defaults[.weatherTilePosition].rawValue)
                                 withAnimation(settleMotion) { vm.isEditingHomeLayout.toggle() }
-                            }.disabled(modes.active?.homePriority.isEmpty == false || modes.active?.hidesPrivateContent == true)
+                            }.disabled(showsFocusedPlayer || modes.active?.homePriority.isEmpty == false || modes.active?.hidesPrivateContent == true)
                             Button("Home Layout Settings…", systemImage: "slider.horizontal.3") {
                                 SettingsWindowController.shared.showWindow(section: "Appearance")
                             }
@@ -565,7 +620,24 @@ struct ContentView: View {
         }
         .onChange(of: agentUsageEnabled) { _, _ in vm.refreshOpenNotchSize() }
         .onChange(of: weatherOnLiveTab) { _, _ in vm.refreshOpenNotchSize() }
-        .onChange(of: appTheme) { _, _ in vm.refreshOpenNotchSize() }
+        .onChange(of: vm.showsFullHomeDuringPlayback) { _, _ in vm.refreshOpenNotchSize() }
+        .onChange(of: focusedHomeMusic) { _, _ in vm.refreshOpenNotchSize() }
+        .onChange(of: wantsFocusedPlayer) { _, shows in
+            vm.showsFullHomeDuringPlayback = false
+            if shows {
+                vm.isEditingHomeLayout = false
+                vm.draggedHomeWidget = nil
+            }
+            vm.refreshOpenNotchSize()
+        }
+        .onChange(of: appTheme) { _, theme in
+            vm.showsFullHomeDuringPlayback = false
+            if theme == .glass {
+                vm.isEditingHomeLayout = false
+                vm.draggedHomeWidget = nil
+            }
+            vm.refreshOpenNotchSize()
+        }
         .onChange(of: hiddenHomeWidgets) { _, _ in vm.refreshOpenNotchSize() }
         .onChange(of: modes.session) { _, session in
             hoverTask?.cancel(); hoverTask = nil
@@ -693,6 +765,9 @@ struct ContentView: View {
                               .accessibilityLabel("Computer Connect connected")
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
                           NotchscapeFaceAnimation()
+                       } else if vm.notchState == .open && showsFocusedPlayer {
+                           Color.clear.frame(height: max(8, vm.effectiveClosedNotchHeight))
+                               .accessibilityHidden(true)
                        } else if vm.notchState == .open {
                            NotchscapeHeader()
                                // Glass extends beyond its label's bounds. All
@@ -785,7 +860,7 @@ struct ContentView: View {
                         Group {
                             switch coordinator.currentView {
                             case .home:
-                                NotchHomeView(albumArtNamespace: albumArtNamespace)
+                                NotchHomeView(albumArtNamespace: albumArtNamespace, showsFocusedPlayer: showsFocusedPlayer)
                             case .live:
                                 LiveDashboardView()
                             case .shelf:

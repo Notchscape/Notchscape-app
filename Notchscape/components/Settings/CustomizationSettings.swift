@@ -160,13 +160,15 @@ enum PresetAccentColor: String, CaseIterable, Identifiable {
 }
 
 struct HomeTileAppearanceSettings: View {
+    @Default(.appTheme) private var appTheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Default(.homeTileStyle) private var style
     @Default(.homeTileTransparency) private var transparency
     @ObservedObject private var performance = AppPerformanceManager.shared
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var transparencyUnavailable: Bool {
-        performance.reduceTransparency || contrast == .increased
+        reduceTransparency || performance.reduceTransparency || contrast == .increased
     }
 
     private var displayedTransparency: Double { HomeTileSurfacePolicy.boundedTransparency(transparency) }
@@ -190,9 +192,11 @@ struct HomeTileAppearanceSettings: View {
 
         Text(transparencyUnavailable
              ? "Your Mac’s accessibility settings keep glass surfaces opaque. Your transparency choice is saved."
-             : style == .original
-                ? "Adjust the tab switcher’s glass. The System theme keeps its classic tile boxes."
-                : "Adjust the tab switcher’s glass and tile backgrounds for Music, Calendar and Quick Actions. Text stays visible, and Weather keeps its sky.")
+             : appTheme == .glass
+                ? "Adjust the Glass theme, the music card, and the tab switcher’s glass."
+                : style == .original
+                ? "Adjust the music card and tab switcher’s glass. The System theme keeps its classic tile boxes."
+                : "Adjust the music card, tab switcher, and tile backgrounds for Music, Calendar and Quick Actions. Text stays visible, and Weather keeps its sky.")
             .font(.caption).foregroundStyle(.secondary)
     }
 }
@@ -209,6 +213,13 @@ struct HomeLayoutSettings: View {
     private var widgets: [HomeWidget] { HomeLayoutPolicy.normalized(order, legacyWeatherPosition: legacyWeatherPosition.rawValue) }
 
     var body: some View {
+        Menu {
+            Button("Music Only") { applyPreset([.music]) }
+            Button("Music & Calendar") { applyPreset([.music, .calendar]) }
+            Button("Daily Overview") { applyPreset([.music, .calendar, .weather]) }
+        } label: {
+            Label("Apply a Home Preset", systemImage: "rectangle.3.group")
+        }
         ForEach(Array(widgets.enumerated()), id: \.element) { index, widget in
             HStack(spacing: 10) {
                 Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
@@ -247,6 +258,16 @@ struct HomeLayoutSettings: View {
         Button("Reset Home layout") { order = []; hidden = [] }
         Text("Drag the handles to reorder tiles, or right-click Home and choose Edit Home to move the tiles directly. Switch a tile off to hide it. Showing Weather here moves it from Live. The arrows are an accessible alternative to dragging.")
             .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func applyPreset(_ shown: [HomeWidget]) {
+        order = HomeLayoutPolicy.normalized(shown, legacyWeatherPosition: legacyWeatherPosition.rawValue)
+        hidden = Set(HomeWidget.allCases).subtracting(shown)
+        if shown.contains(.calendar) { showCalendar = true }
+        if shown.contains(.weather) {
+            weatherEnabled = true
+            weatherOnLiveTab = false
+        }
     }
 
     private func visibility(_ widget: HomeWidget) -> Binding<Bool> {
