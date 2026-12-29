@@ -33,6 +33,7 @@ struct BundleAppIcon: View {
     @Default(.appIconVariant) private var appIconVariant
     var body: some View {
         Image(appIconVariant.assetName)
+            .resizable()
     }
 }
 

@@ -146,36 +146,51 @@ struct WallpaperBrowserView: View {
         .accessibilityValue(hasFilters ? "Filters active" : "No filters")
     }
     private var options: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Display").font(.caption).foregroundStyle(.secondary)
-                Picker("Display", selection: $library.display) {
-                    Text("Main display").tag("main")
-                    Text("All displays").tag("all")
-                    ForEach(screens.compactMap { screen in screen.displayUUID.map { ($0, screen.localizedName) } }, id: \.0) { id, name in
-                        Text(name).tag(id)
-                    }
-                    if library.display != "main", library.display != "all", !screens.contains(where: { $0.displayUUID == library.display }) {
-                        Text("Disconnected display").tag(library.display)
-                    }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                displayOption
+                rotationOption
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                displayOption
+                rotationOption
+            }
+        }
+        .disabled(library.busy)
+    }
+    private var displayOption: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Display").font(.caption).foregroundStyle(.secondary)
+            Picker("Display", selection: $library.display) {
+                Text("Main display").tag("main")
+                Text("All displays").tag("all")
+                ForEach(screens.compactMap { screen in screen.displayUUID.map { ($0, screen.localizedName) } }, id: \.0) { id, name in
+                    Text(name).tag(id)
                 }
-                .pickerStyle(.menu).labelsHidden().frame(maxWidth: .infinity)
-                .accessibilityLabel("Apply wallpaper to display")
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Change Automatically").font(.caption).foregroundStyle(.secondary)
-                Picker("Change automatically", selection: $library.rotation) {
-                    ForEach(WallpaperRotation.allCases) { Text($0.title).tag($0) }
+                if library.display != "main", library.display != "all", !screens.contains(where: { $0.displayUUID == library.display }) {
+                    Text("Disconnected display").tag(library.display)
                 }
-                .pickerStyle(.menu).labelsHidden().frame(maxWidth: .infinity)
-                .accessibilityLabel("Change wallpaper automatically")
-                .help("Rotation uses the selected collection and its favorites. Search, theme, and season filters only affect browsing and the Shuffle button.")
-                if library.rotation != .off, let mode = modes.active, mode.pauseWallpapers {
-                    Label("Paused by \(mode.title) Mode", systemImage: "pause.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }.disabled(library.busy)
+            }
+            .pickerStyle(.menu).labelsHidden().frame(maxWidth: .infinity)
+            .accessibilityLabel("Apply wallpaper to display")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var rotationOption: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Change Automatically").font(.caption).foregroundStyle(.secondary)
+            Picker("Change automatically", selection: $library.rotation) {
+                ForEach(WallpaperRotation.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu).labelsHidden().frame(maxWidth: .infinity)
+            .accessibilityLabel("Change wallpaper automatically")
+            .help("Rotation uses the selected collection and its favorites. Search, theme, and season filters only affect browsing and the Shuffle button.")
+            if library.rotation != .off, let mode = modes.active, mode.pauseWallpapers {
+                Label("Paused by \(mode.title) Mode", systemImage: "pause.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     @ViewBuilder private var emptyState: some View {
         if expanded {
@@ -280,7 +295,7 @@ struct WallpaperBrowserView: View {
                 Text(wallpaper.name).font(expanded ? .callout.weight(.medium) : .caption.weight(.medium)).lineLimit(1)
                 Spacer(minLength: 0)
                 Button { library.toggleFavorite(wallpaper) } label: {
-                    Image(systemName: isFavorite ? "heart.fill" : "heart").frame(width: 22, height: 22)
+                    Image(systemName: isFavorite ? "heart.fill" : "heart").compactMenuHitTarget()
                 }.buttonStyle(.borderless).foregroundStyle(isFavorite ? accent : .secondary)
                     .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                     .accessibilityLabel("\(isFavorite ? "Remove" : "Add") \(wallpaper.name) \(isFavorite ? "from" : "to") favorites")
@@ -409,7 +424,7 @@ private struct WallpaperPreviewSheet: View {
                 Text("Preview only · Desktop unchanged").foregroundStyle(.secondary)
             }.font(.caption)
         }
-        .padding(20).frame(width: 560).controlSize(.small)
+        .padding(20).frame(minWidth: 320, idealWidth: 560, maxWidth: 560).controlSize(.small)
         .background(LiquidGlassSettingsBackground())
     }
 }

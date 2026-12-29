@@ -38,7 +38,7 @@ struct AgentUsageWheelsView: View {
 
     private var disabledContent: some View {
         ContentUnavailableView {
-            Label("AI Usage Is Off", systemImage: "chart.donut")
+            Label("AI Usage Is Off", systemImage: "chart.pie")
         } description: {
             Text("Enable local AI usage in Settings → AI Agents to view the available readings.")
         } actions: {
@@ -197,17 +197,12 @@ struct AgentUsageWheelsView: View {
                         Label("May be stale", systemImage: "clock.badge.exclamationmark")
                     }
                 }
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(provider.color.opacity(0.13), lineWidth: 1)
-                .allowsHitTesting(false)
-        }
+        .standardMaterialPanel(cornerRadius: 16)
         .accessibilityElement(children: .contain)
     }
 
@@ -281,7 +276,7 @@ private enum UsageProvider: Equatable {
     var color: Color { AgentProviderStyle.accent(for: self == .codex ? "Codex" : "Claude Code") }
 }
 
-private struct CodexUsageWindows {
+struct CodexUsageWindows {
     struct Window {
         var percent: Double?
         var reset: Date?
@@ -304,14 +299,23 @@ private struct CodexUsageWindows {
     var summary: String { "Codex, 5-hour \(fiveHour.spoken), weekly \(weekly.spoken)" }
 }
 
-private struct UsageRing: View {
+struct UsageRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ObservedObject private var performance = AppPerformanceManager.shared
 
     let percent: Double?
     let maxDiameter: CGFloat
     let color: Color
     var weekly: CodexUsageWindows.Window?
 
+    private var motion: Animation? {
+        reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.activity
+    }
+
+    private var trackColor: Color {
+        .primary.opacity(contrast == .increased ? 0.32 : 0.16)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -321,7 +325,7 @@ private struct UsageRing: View {
                 if let weekly {
                     ZStack {
                         segment(0.022...0.478, percent: percent, color: color, width: lineWidth)
-                        segment(0.522...0.978, percent: weekly.percent, color: color.opacity(0.66), width: lineWidth)
+                        segment(0.522...0.978, percent: weekly.percent, color: color.opacity(contrast == .increased ? 1 : 0.84), width: lineWidth)
                         VStack(spacing: diameter * 0.045) {
                             quotaCaption("5h", percent: percent, diameter: diameter)
                             quotaCaption("Wk", percent: weekly.percent, diameter: diameter)
@@ -329,14 +333,14 @@ private struct UsageRing: View {
                     }
                 } else {
                     ZStack {
-                        Circle().strokeBorder(.secondary.opacity(0.28), lineWidth: lineWidth)
+                        Circle().strokeBorder(trackColor, lineWidth: lineWidth)
                         if let percent {
                             Circle()
                                 .inset(by: lineWidth / 2)
                                 .trim(from: 0, to: min(1, max(0, percent / 100)))
                                 .stroke(color.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
-                                .animation(reduceMotion ? nil : NotchscapeMotion.activity, value: percent)
+                                .animation(motion, value: percent)
                         }
                         percentageText(percent, size: diameter * 0.24)
                     }
@@ -358,12 +362,12 @@ private struct UsageRing: View {
         let circle = Circle().inset(by: width / 2)
         return ZStack {
             circle.trim(from: range.lowerBound, to: range.upperBound)
-                .stroke(.secondary.opacity(0.28), style: style)
+                .stroke(trackColor, style: style)
             if let percent, percent > 0 {
                 let end = range.lowerBound + (range.upperBound - range.lowerBound) * CGFloat(percent / 100)
                 circle.trim(from: range.lowerBound, to: end)
                     .stroke(color.gradient, style: style)
-                    .animation(reduceMotion ? nil : NotchscapeMotion.activity, value: percent)
+                    .animation(motion, value: percent)
             }
         }
         .rotationEffect(.degrees(180))
@@ -372,21 +376,21 @@ private struct UsageRing: View {
     private func quotaCaption(_ label: String, percent: Double?, diameter: CGFloat) -> some View {
         HStack(spacing: diameter * 0.045) {
             Text(label)
-                .font(.system(size: max(8, diameter * 0.105), weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: max(10, diameter * 0.105), weight: .medium))
+                .foregroundStyle(contrast == .increased ? .primary : .secondary)
             percentageText(percent, size: diameter * 0.165)
                 .fixedSize(horizontal: true, vertical: false)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.72)
+        .minimumScaleFactor(0.9)
         .frame(width: diameter * (diameter < 95 ? 0.74 : 0.67))
         .accessibilityHidden(true)
     }
 
     private func percentageText(_ percent: Double?, size: CGFloat) -> some View {
         Text(percent.map { "\(Int($0.rounded()))%" } ?? "—")
-            .font(.system(size: max(9, size), weight: .semibold, design: .rounded).monospacedDigit())
-            .contentTransition(.numericText())
+            .font(.system(size: max(10, size), weight: .semibold, design: .rounded).monospacedDigit())
+            .contentTransition(motion == nil ? .identity : .numericText())
             .minimumScaleFactor(0.7)
             .lineLimit(1)
             .accessibilityHidden(true)

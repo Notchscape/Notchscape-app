@@ -7,21 +7,6 @@
 
 import SwiftUI
 
-struct SizePreferenceKey: PreferenceKey {
-    static var defaultValue: CGSize = .zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-        value = nextValue()
-    }
-}
-
-struct MeasureSizeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content.background(GeometryReader { geometry in
-            Color.clear.preference(key: SizePreferenceKey.self, value: geometry.size)
-        })
-    }
-}
-
 struct MarqueeText: View {
     @ObservedObject private var performance = AppPerformanceManager.shared
     @Binding var text: String
@@ -31,11 +16,10 @@ struct MarqueeText: View {
     let backgroundColor: Color
     let minDuration: Double
     let frameWidth: CGFloat
-    
-    @State private var animate = false
-    @State private var textSize: CGSize = .zero
-    @State private var offset: CGFloat = 0
-    
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var contentWidth: CGFloat = 0
+
     init(_ text: Binding<String>, font: Font = .body, nsFont: NSFont.TextStyle = .body, textColor: Color = .primary, backgroundColor: Color = .clear, minDuration: Double = 3.0, frameWidth: CGFloat = 200) {
         _text = text
         self.font = font
@@ -45,50 +29,54 @@ struct MarqueeText: View {
         self.minDuration = minDuration
         self.frameWidth = frameWidth
     }
-    
-    private var needsScrolling: Bool {
-        textSize.width > frameWidth
-    }
-    
+
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                HStack(spacing: 20) {
-                    Text(text)
-                    Text(text)
-                        .opacity(needsScrolling ? 1 : 0)
-                }
-                .id(text)
-                .font(font)
-                .foregroundColor(textColor)
-                .fixedSize(horizontal: true, vertical: false)
-                .offset(x: self.animate && !performance.suppressAnimations ? offset : 0)
-                .animation(
-                    self.animate && !performance.suppressAnimations ?
-                        .linear(duration: Double(textSize.width / 30))
-                        .delay(minDuration)
-                        .repeatForever(autoreverses: false) : .none,
-                    value: self.animate
-                )
-                .background(backgroundColor)
-                .modifier(MeasureSizeModifier())
-                .onPreferenceChange(SizePreferenceKey.self) { size in
-                    self.textSize = CGSize(width: size.width / 2, height: NSFont.preferredFont(forTextStyle: nsFont).pointSize)
-                    self.animate = false
-                    self.offset = 0
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01){
-                        if needsScrolling && !performance.suppressAnimations {
-                            self.animate = true
-                            self.offset = -(textSize.width + 10)
-                            
-                        }
-                    }
+        let width = frameWidth.isFinite ? max(0, frameWidth) : 0
+        let scrolls = width > 0 && contentWidth > width && !reduceMotion && !performance.suppressAnimations
+        // Measure the single, untruncated title. Its natural line height keeps
+        // the following scrubber in place before the first measurement arrives.
+        Text(text)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+            .frame(width: width, alignment: .leading)
+            .hidden()
+            .overlay(alignment: .leading) {
+                if scrolls {
+                    ScrollingTitle(text: text, contentWidth: contentWidth, delay: minDuration)
+                        .id(text)
+                } else {
+                    Text(text).lineLimit(1).truncationMode(.tail)
                 }
             }
-            .frame(width: frameWidth, alignment: .leading)
+            .font(font)
+            .foregroundStyle(textColor)
+            .frame(minHeight: NSFont.preferredFont(forTextStyle: nsFont).pointSize * 1.3)
+            .background(backgroundColor)
             .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
+    }
+}
+
+private struct ScrollingTitle: View {
+    let text: String
+    let contentWidth: CGFloat
+    let delay: Double
+    @State private var moving = false
+    private let spacing: CGFloat = 20
+
+    var body: some View {
+        let distance = contentWidth + spacing
+        HStack(spacing: spacing) {
+            Text(text)
+            Text(text)
         }
-        .frame(height: textSize.height * 1.3)
-        
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .offset(x: moving ? -distance : 0)
+        .animation(.linear(duration: Double(distance) / 30).delay(delay).repeatForever(autoreverses: false),
+                   value: moving)
+        .onAppear { moving = true }
     }
 }

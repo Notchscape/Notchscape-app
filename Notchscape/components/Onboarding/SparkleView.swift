@@ -33,7 +33,7 @@ class SparkleNSView: NSView {
         
         let cell = CAEmitterCell()
         cell.contents = NSImage(named: "sparkle")?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        cell.birthRate = 50
+        cell.birthRate = 20
         cell.lifetime = 5
         cell.velocity = 10
         cell.velocityRange = 5
@@ -57,12 +57,6 @@ class SparkleNSView: NSView {
         emitterLayer.frame = self.bounds
         emitterLayer.emitterSize = self.bounds.size
         emitterLayer.emitterPosition = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
-        
-        // Adjust birth rate based on view size
-        let area = bounds.width * bounds.height
-        let baseBirthRate: Float = 50
-        let adjustedBirthRate = 20 // Assuming 200x200 as base size
-        emitterLayer.emitterCells?.first?.birthRate = Float(adjustedBirthRate)
     }
     
     override func setFrameSize(_ newSize: NSSize) {
@@ -73,13 +67,14 @@ class SparkleNSView: NSView {
 
 struct SparkleView: NSViewRepresentable {
     @ObservedObject private var performance = AppPerformanceManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeNSView(context: Context) -> SparkleNSView {
         let view = SparkleNSView()
-        view.setAnimationEnabled(!performance.suppressAnimations)
+        view.setAnimationEnabled(!reduceMotion && !performance.suppressAnimations)
         return view
     }
     
     func updateNSView(_ nsView: SparkleNSView, context: Context) {
-        nsView.setAnimationEnabled(!performance.suppressAnimations)
+        nsView.setAnimationEnabled(!reduceMotion && !performance.suppressAnimations)
     }
 }

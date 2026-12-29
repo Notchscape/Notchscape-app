@@ -31,27 +31,36 @@ struct AddOnStoreView: View {
     private var catalogContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                browseControls
                 if let featured { featuredCard(featured) }
                 availabilityNote
                 if items.isEmpty {
                     emptyState
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 218, maximum: 360), spacing: 14)], alignment: .leading, spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 218), spacing: 16)], alignment: .leading, spacing: 16) {
                         ForEach(gridItems) { card($0) }
                     }
                 }
                 footer
             }
-            .padding(24)
+            .padding(20)
             .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            browseControls
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .frame(maxWidth: 960)
+                .frame(maxWidth: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .overlay(alignment: .bottom) { Divider().accessibilityHidden(true) }
         }
     }
 
     private var browseControls: some View {
         VStack(spacing: 12) {
-            GlassSegments(title: "Browse add-ons", selection: $category, options: AddOnCategory.allCases) { $0.rawValue }
+            GlassSegments(title: "Browse add-ons", selection: $category, options: AddOnCategory.allCases,
+                          glassAtRest: true) { $0.rawValue }
             .accessibilityLabel("Browse add-ons")
             .controlSize(.regular)
             .frame(maxWidth: .infinity)
@@ -61,15 +70,21 @@ struct AddOnStoreView: View {
                     .textFieldStyle(.plain)
                     .accessibilityLabel("Search add-ons")
                 if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    Button { search = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            .compactMenuHitTarget(width: 24, height: 28)
+                    }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Clear add-on search")
                 }
             }
             .onChange(of: search) { _, value in if value.count > 256 { search = String(value.prefix(256)) } }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, 10).frame(minHeight: 32)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1).allowsHitTesting(false)
+            }
         }
     }
 
@@ -98,14 +113,13 @@ struct AddOnStoreView: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Details for \(item.title)")
             }
-            Text("Optional and off by default. Your macOS Dock stays as it is.")
+            Text("Off by default. Choose how the macOS Dock behaves in Dock settings.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.accentColor.opacity(0.16), lineWidth: 0.5) }
+        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder private var featurePills: some View {
@@ -136,21 +150,20 @@ struct AddOnStoreView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("No matching add-ons").font(.headline)
+        ContentUnavailableView {
+            Label("No matching add-ons", systemImage: "magnifyingglass")
+        } description: {
             Text("Try a feature name or a different category.").font(.callout).foregroundStyle(.secondary)
-            Button("Clear Search") { search = "" }.buttonStyle(.bordered)
-        }.frame(maxWidth: .infinity).padding(.vertical, 32)
+        } actions: {
+            if !search.isEmpty {
+                Button("Clear Search") { search = "" }
+            }
+        }
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Your choices stay yours.").font(.callout.weight(.semibold))
-            Text("Browsing never turns a feature on or requests access. Included features remain in the app when disabled. Future downloads will show their size, requirements and removal options before you install them.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, 4)
+        Text("Browsing won’t enable an add-on or request access. You can turn off included features in Settings.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func card(_ item: AddOnCatalogueItem) -> some View {
@@ -314,10 +327,18 @@ private struct AddOnStatus: View {
 private struct AddOnArtwork: View {
     let item: AddOnCatalogueItem
     var large = false
+    @Default(.appTheme) private var theme
+    @Default(.useCustomAccentColor) private var useCustomAccent
+    @Default(.customAccentColorData) private var customAccentData
     @Environment(\.colorScheme) private var appearance
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var tint: Color {
+    private var themeAccent: NSColor? {
+        guard theme != .system || useCustomAccent else { return nil }
+        return .resolvedAccent(theme: theme, customEnabled: useCustomAccent, customData: customAccentData)
+    }
+
+    private var categoryTint: Color {
         switch item.id {
         case "island", "widgets", "advanced": .indigo
         case "desktop-snow", "capture": .teal
@@ -332,12 +353,17 @@ private struct AddOnArtwork: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: large ? 14 : 11, style: .continuous)
+        let accent = themeAccent
+        let fill = accent.map { Color(nsColor: $0) }
+            ?? categoryTint.opacity(appearance == .dark ? 0.17 : 0.10)
+        let foreground = accent.map { Color(nsColor: .contrastingForeground(on: $0)) }
+            ?? (contrast == .increased ? .primary : categoryTint)
         Image(systemName: item.symbol)
             .symbolRenderingMode(.monochrome)
             .font(.system(size: large ? 25 : 18, weight: .semibold))
-            .foregroundStyle(contrast == .increased ? Color.primary : tint)
+            .foregroundStyle(foreground)
             .frame(width: large ? 56 : 40, height: large ? 56 : 40)
-            .background(tint.opacity(appearance == .dark ? 0.17 : 0.10), in: shape)
+            .background(fill, in: shape)
             .accessibilityHidden(true)
     }
 }

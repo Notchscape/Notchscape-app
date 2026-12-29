@@ -21,6 +21,18 @@ struct ContentView: View {
         case agent
     }
 
+    @ObservedObject private var audioRouting = AudioRoutingManager.shared
+    @ObservedObject private var audioDevices = DeviceControlsManager.shared
+
+    private var airPodsActivity: AudioRoutingManager.AirPodsActivity? {
+        guard Defaults[.airPodsActivityEnabled], liveActivitiesEnabled, activityProfile != .minimal,
+              modes.active?.hidesPrivateContent != true else { return nil }
+        return audioRouting.airPodsActivity
+    }
+
+    @ObservedObject private var homeLayouts = HomeLayouts.shared
+    private var homeLayout: HomeLayoutConfiguration? { vm.customHomeLayout }
+
     @EnvironmentObject var vm: NotchscapeViewModel
     @ObservedObject var webcamManager = WebcamManager.shared
 
@@ -80,7 +92,7 @@ struct ContentView: View {
                               musicAllowed: modes.active?.hidesPrivateContent != true && modeAllows(.music))
     }
     private var showsFocusedPlayer: Bool {
-        wantsFocusedPlayer && !vm.showsFullHomeDuringPlayback
+        wantsFocusedPlayer && !vm.showsFullHomeDuringPlayback && (homeLayout?.panel ?? HomeLayoutConfiguration.Panel.none) == .none
     }
     @Default(.homeTileTransparency) private var homeTileTransparency
     @Environment(\.accessibilityReduceTransparency) private var reduceGlassTransparency
@@ -111,10 +123,11 @@ struct ContentView: View {
     private struct SurfaceState: Equatable {
         let open: Bool
         let size: CGSize
+        let menuBarRevealed: Bool
     }
 
     private struct ActivityVisibility: Equatable {
-        let calendar, timer, privacy, sports, weather, download, completedDownload, music, connected: Bool
+        let calendar, timer, privacy, sports, weather, download, completedDownload, music, connected, airPods: Bool
     }
 
     private var activityVisibility: ActivityVisibility {
@@ -122,9 +135,8 @@ struct ContentView: View {
             calendar: upcomingCalendarActivity != nil, timer: timerActivityIsVisible,
             privacy: privacyActivityIsVisible, sports: activeSportsGame != nil,
             weather: activeWeatherAlert != nil, download: activeDownload != nil,
-            completedDownload: downloadWatcher.recentlyCompletedName != nil && liveActivitiesEnabled
-                && modeAllows(.download) && activityProfile != .focus && activityProfile != .minimal,
-            music: hasMusicActivity, connected: computerConnectActivityVisible
+            completedDownload: downloadWatcher.recentlyCompletedName != nil && allowsDownloadActivity,
+            music: hasMusicActivity, connected: computerConnectActivityVisible, airPods: airPodsActivity != nil
         )
     }
 
@@ -175,18 +187,16 @@ struct ContentView: View {
 
     private var sportsUsesPhysicalNotchLayout: Bool { displayGeometry?.usesLegacyNotchLayout == true }
 
-    private var usesFloatingIslandLayout: Bool {
-        !sportsUsesPhysicalNotchLayout
-            && vm.notchState == .closed
-            && !vm.hideOnClosed
-    }
-
     private var usesNotchlessIslandPresentation: Bool {
         !sportsUsesPhysicalNotchLayout && nonNotchPresentation == .dynamicIsland
     }
 
-    private var sportsUsesInlineLayout: Bool {
-        sportsUsesPhysicalNotchLayout || nonNotchPresentation == .notch
+    private var cameraGap: CGFloat {
+        guard let geometry = displayGeometry, geometry.usesLegacyNotchLayout else { return 0 }
+        return CompactActivityLayout.centeredGap(
+            width: geometry.reportedTopGap?.width ?? vm.closedNotchSize.width,
+            centerOffset: geometry.reportedTopGap?.centerOffset ?? 0
+        )
     }
 
     private var floatingIslandTopInset: CGFloat { 3 }
@@ -198,37 +208,19 @@ struct ContentView: View {
         return max(18, min(vm.closedNotchSize.height, menuBarHeight - 6))
     }
 
-    private var sportsDropOffset: CGFloat {
-        if sportsUsesPhysicalNotchLayout {
-            // Clear the camera housing while visually joining its lower edge.
-            return max(0, vm.effectiveClosedNotchHeight - 2)
-        }
-
-        // Keep the floating island fully inside the macOS menu bar.
-        return floatingIslandTopInset
+    private var visibleScoreBanner: SportsScoreBanner? {
+        guard vm.notchState == .closed, !vm.hideOnClosed, usesNotchlessIslandPresentation,
+              !coordinator.helloAnimationRunning, !coordinator.expandingView.show, !coordinator.sneakPeek.show,
+              upcomingCalendarActivity == nil, !timerActivityIsVisible, !privacyActivityIsVisible else { return nil }
+        return activeSportsBanner
     }
 
-    private var sportsActivityHeight: CGFloat {
-        sportsUsesPhysicalNotchLayout ? 42 : floatingIslandHeight
+    private var closedIslandHeight: CGFloat {
+        visibleScoreBanner == nil ? floatingIslandHeight : SportsScorePopdown.height
     }
 
-    private var sportsActivityCornerRadius: CGFloat {
-        sportsUsesPhysicalNotchLayout ? 15 : floatingIslandHeight / 2
-    }
-
-    private var sportsActivityLogoSize: CGFloat {
-        sportsUsesPhysicalNotchLayout ? 25 : 18
-    }
-
-    private var sportsActivityScoreSize: CGFloat {
-        sportsUsesPhysicalNotchLayout ? 15 : 12
-    }
-
-    private var sportsUsesFloatingIsland: Bool {
-        usesNotchlessIslandPresentation
-            && vm.notchState == .closed
-            && !vm.hideOnClosed
-            && (activeSportsGame != nil || activeSportsBanner != nil)
+    private var closedIslandRadius: CGFloat {
+        visibleScoreBanner == nil ? floatingIslandHeight / 2 : SportsScorePopdown.cornerRadius
     }
 
     private var activeAgentActivity: AgentActivity? {
@@ -242,10 +234,16 @@ struct ContentView: View {
         return calendarManager.upcomingAlertEvent ?? calendarManager.upcomingReminderEvent
     }
 
+    private var allowsDownloadActivity: Bool {
+        guard liveActivitiesEnabled, Defaults[.enableDownloadListener] else { return false }
+        let normal = modeAllows(.download) && (activityProfile == .everything || activityProfile == .entertainment)
+        let override = homeLayout?.allowFocusDownloads == true && activityProfile == .focus
+            && modes.active?.hidesPrivateContent != true
+        return normal || override
+    }
+
     private var activeDownload: DownloadFile? {
-        guard modeAllows(.download), liveActivitiesEnabled,
-              activityProfile == .everything || activityProfile == .entertainment else { return nil }
-        return downloadWatcher.downloadFiles.first
+        allowsDownloadActivity ? downloadWatcher.downloadFiles.first : nil
     }
 
     private var activeWeatherAlert: WeatherSnapshot? {
@@ -318,13 +316,19 @@ struct ContentView: View {
             chinWidth = batteryNotificationLanes.map {
                 CGFloat($0.totalWidth) + 2 * cornerRadiusInsets.closed.bottom
             } ?? 640 // Keep the existing notchless chin width.
+        } else if visibleScoreBanner != nil {
+            chinWidth = SportsScorePopdown.width + 2 * cornerRadiusInsets.closed.bottom
         } else if (upcomingCalendarActivity != nil || timerActivityIsVisible
             || (!privacyActivityIsVisible && activeSportsGame == nil && activeAgentActivity == nil
-                && (activeDownload != nil || activityVisibility.completedDownload || activeWeatherAlert != nil)))
+                && (activeDownload != nil || activityVisibility.completedDownload || activeWeatherAlert != nil || airPodsActivity != nil)))
             && vm.notchState == .closed && !vm.hideOnClosed {
             chinWidth = compactActivityLayout.width + 2 * cornerRadiusInsets.closed.bottom
         } else if privacyActivityIsVisible && vm.notchState == .closed && !vm.hideOnClosed {
-            chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
+            chinWidth = privacyActivityWidth + 2 * cornerRadiusInsets.closed.bottom
+        } else if activeSportsGame != nil && vm.notchState == .closed && !vm.hideOnClosed {
+            let scoreWidth = usesNotchlessIslandPresentation
+                ? IslandScoreRow.width : activityCenterSpace + 2 * InlineScoreRow.wing
+            chinWidth = scoreWidth + 2 * cornerRadiusInsets.closed.bottom
         } else if activeAgentActivity != nil && vm.notchState == .closed && !vm.hideOnClosed {
             chinWidth += agentDetailExpanded
                 ? 2 * (closedActivityDetailWidth + closedActivitySpacing)
@@ -333,7 +337,7 @@ struct ContentView: View {
         {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
         } else if computerConnectActivityVisible && vm.notchState == .closed {
-            chinWidth += 2 * max(20,vm.effectiveClosedNotchHeight)
+            chinWidth = privacyActivityWidth + 2 * cornerRadiusInsets.closed.bottom
         } else if !coordinator.expandingView.show && vm.notchState == .closed
             && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace]
             && !vm.hideOnClosed
@@ -347,7 +351,7 @@ struct ContentView: View {
     var body: some View {
         // Render the selected page and its frame together. The view model's
         // size can still update separately for pointer routing.
-        let expandedSize = getOpenNotchSize(for: coordinator.currentView, showsFullHome: vm.showsFullHomeDuringPlayback)
+        let expandedSize = vm.expandedNotchSize
         let isOpen = vm.notchState == .open
         // Calculate scale based on gesture progress only
         let gestureScale: CGFloat = {
@@ -359,6 +363,9 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 let mainLayout = NotchLayout()
+                    // The notch is a nonactivating panel. Its controls must remain
+                    // legible while the user keeps keyboard focus in another app.
+                    .environment(\.appearsActive, isOpen)
                     .frame(alignment: .top)
                     .padding(
                         .horizontal,
@@ -426,7 +433,7 @@ struct ContentView: View {
                                         }
                                     }
                             } else {
-                                sportsUsesFloatingIsland ? Color.clear : Color.black
+                                Color.black
                                 if appTheme.hasHomeScene {
                                     ExpandedMenuThemeBackground(theme: appTheme, vaderArtwork: starWarsVaderArtwork,
                                         size: expandedSize, isExpanded: isOpen, isHome: coordinator.currentView == .home)
@@ -442,13 +449,13 @@ struct ContentView: View {
                     .conditionalModifier(usesNotchlessIslandPresentation) { view in
                         view
                             .frame(
-                                height: vm.notchState == .closed ? floatingIslandHeight : nil,
+                                height: vm.notchState == .closed ? closedIslandHeight : nil,
                                 alignment: .top
                             )
                             .clipShape(
                                 RoundedRectangle(
                                     cornerRadius: vm.notchState == .closed
-                                        ? floatingIslandHeight / 2
+                                        ? closedIslandRadius
                                         : expandedBottomCornerRadius,
                                     style: .continuous
                                 )
@@ -459,17 +466,22 @@ struct ContentView: View {
                         view.clipShape(currentNotchShape)
                     }
                     .shadow(
-                        color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
+                        color: !vm.menuBarRevealed && (isOpen || isHovering) && Defaults[.enableShadow]
                             ? .black.opacity(0.7) : .clear,
                         radius: Defaults[.cornerRadiusScaling] ? 6 : 4
                     )
-                    .animation(surfaceMotion, value: SurfaceState(open: isOpen, size: isOpen ? expandedSize : vm.notchSize))
-                    .animation(menuBarRevealMotion, value: vm.menuBarRevealed)
+                    // Revealing the bar also changes the Bartender clearance.
+                    // Animate that resize, the mask and the shadow on the window's curve.
+                    .animation(
+                        vm.isMenuBarTransitioning ? menuBarRevealMotion : surfaceMotion,
+                        value: SurfaceState(open: isOpen, size: isOpen ? expandedSize : vm.notchSize,
+                                            menuBarRevealed: vm.menuBarRevealed)
+                    )
                     .conditionalModifier(usesNotchlessIslandPresentation) { view in
                         view.contentShape(
                             RoundedRectangle(
                                 cornerRadius: vm.notchState == .closed
-                                    ? floatingIslandHeight / 2
+                                    ? closedIslandRadius
                                     : expandedBottomCornerRadius,
                                 style: .continuous
                             )
@@ -546,10 +558,8 @@ struct ContentView: View {
                                 Defaults[.homeWidgetOrder] = HomeLayoutPolicy.normalized(Defaults[.homeWidgetOrder],
                                     legacyWeatherPosition: Defaults[.weatherTilePosition].rawValue)
                                 withAnimation(settleMotion) { vm.isEditingHomeLayout.toggle() }
-                            }.disabled(showsFocusedPlayer || modes.active?.homePriority.isEmpty == false || modes.active?.hidesPrivateContent == true)
-                            Button("Home Layout Settings…", systemImage: "slider.horizontal.3") {
-                                SettingsWindowController.shared.showWindow(section: "Appearance")
-                            }
+                            }.disabled(homeLayout != nil || showsFocusedPlayer || modes.active?.homePriority.isEmpty == false || modes.active?.hidesPrivateContent == true)
+                            HomeFavoritesMenu(display: vm.screenUUID)
                             Divider()
                         }
                         Button("Settings") {
@@ -638,6 +648,7 @@ struct ContentView: View {
             }
             vm.refreshOpenNotchSize()
         }
+        .onChange(of: homeLayout) { _, _ in vm.refreshOpenNotchSize() }
         .onChange(of: hiddenHomeWidgets) { _, _ in vm.refreshOpenNotchSize() }
         .onChange(of: modes.session) { _, session in
             hoverTask?.cancel(); hoverTask = nil
@@ -718,16 +729,20 @@ struct ContentView: View {
                                 vm.notchState == .closed,
                                 !vm.hideOnClosed {
                           PrivacyLiveActivity()
-                              .transition(.scale(scale: 0.9).combined(with: .opacity))
+                              .transition(.opacity)
+                      } else if let banner = visibleScoreBanner {
+                          SportsScorePopdown(banner: banner)
+                              .transition(.opacity)
                       } else if let game = activeSportsGame,
                                 vm.notchState == .closed,
                                 !vm.hideOnClosed {
-                          if sportsUsesInlineLayout {
-                              SportsInlineNotchActivity(game: game)
-                                  .transition(.scale(scale: 0.9).combined(with: .opacity))
+                          if usesNotchlessIslandPresentation {
+                              IslandScoreRow(game: game, height: floatingIslandHeight, motion: activityMotion)
+                                  .transition(.opacity)
                           } else {
-                              Color.clear
-                                  .frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
+                              InlineScoreRow(game: game, gap: activityCenterSpace,
+                                             height: vm.effectiveClosedNotchHeight, motion: activityMotion)
+                                  .transition(.opacity)
                           }
                       } else if let activity = activeAgentActivity,
                                 vm.notchState == .closed,
@@ -749,20 +764,28 @@ struct ContentView: View {
                                 !vm.hideOnClosed {
                           WeatherAlertLiveActivity(weather: weather)
                               .transition(.opacity)
+                      } else if let airPodsActivity, vm.notchState == .closed, !vm.hideOnClosed {
+                          AirPodsLiveActivity(airPodsActivity)
+                              .transition(.opacity)
                       } else if vm.notchState == .closed && hasMusicActivity {
                           MusicLiveActivity()
                               .frame(alignment: .center)
                               .transition(.opacity)
                       } else if computerConnectActivityVisible && vm.notchState == .closed {
-                          HStack(spacing:0) {
-                              Image(systemName:"desktopcomputer").font(.system(size:13,weight:.semibold)).foregroundStyle(.green)
-                                  .frame(width:max(20,vm.effectiveClosedNotchHeight))
-                              Color.clear.frame(width:vm.closedNotchSize.width-20)
-                              Image(systemName:"link").font(.system(size:11,weight:.medium)).foregroundStyle(.green)
-                                  .frame(width:max(20,vm.effectiveClosedNotchHeight))
-                          }.frame(height:vm.effectiveClosedNotchHeight)
-                              .transition(.opacity)
-                              .accessibilityLabel("Computer Connect connected")
+                          HStack(spacing: 4) {
+                              Image(systemName: "desktopcomputer")
+                                  .font(.system(size: 13, weight: .semibold))
+                                  .frame(width: activitySymbolSize)
+                              Color.clear.frame(width: activityCenterSpace)
+                              Image(systemName: "link")
+                                  .font(.system(size: 12, weight: .medium))
+                                  .frame(width: activitySymbolSize)
+                          }
+                          .foregroundStyle(.green)
+                          .frame(height: usesNotchlessIslandPresentation ? floatingIslandHeight : vm.effectiveClosedNotchHeight)
+                          .transition(.opacity)
+                          .accessibilityElement(children: .ignore)
+                          .accessibilityLabel("Computer Connect connected")
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
                           NotchscapeFaceAnimation()
                        } else if vm.notchState == .open && showsFocusedPlayer {
@@ -777,7 +800,7 @@ struct ContentView: View {
                                .frame(height: CGFloat(NotchHeaderLayoutPolicy.rowHeight(
                                    closedHeight: Double(vm.effectiveClosedNotchHeight),
                                    hasPhysicalNotch: sportsUsesPhysicalNotchLayout)))
-                               .padding(.top, NotchHeaderMetrics.topInset)
+                               .padding(.top, NotchHeaderMetrics.topInset + vm.headerClearance)
                                .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
                        } else {
                            Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
@@ -826,32 +849,6 @@ struct ContentView: View {
               }
               .layoutPriority(vm.notchState == .open && (coordinator.currentView == .computerConnect || coordinator.currentView == .homeAssistant) ? 1 : 0)
               .zIndex(2)
-            if vm.notchState == .closed,
-               !vm.hideOnClosed,
-               usesNotchlessIslandPresentation,
-               activeSportsBanner == nil,
-               let game = activeSportsGame {
-                SportsLiveActivity(game: game)
-                    .padding(.top, sportsDropOffset)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .zIndex(3)
-            }
-            if vm.notchState == .closed,
-               !vm.hideOnClosed,
-               usesNotchlessIslandPresentation,
-               let banner = activeSportsBanner {
-                SportsScorePopdown(banner: banner)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-                    .padding(.top, sportsDropOffset)
-                    .transition(
-                        .asymmetric(
-                            insertion: .offset(y: -8).combined(with: .opacity),
-                            removal: .offset(y: -4).combined(with: .opacity)
-                        )
-                    )
-                    .zIndex(3)
-            }
             if vm.notchState == .open {
                 ZStack(alignment: .top) {
                     if modes.active?.hidesPrivateContent == true {
@@ -860,7 +857,7 @@ struct ContentView: View {
                         Group {
                             switch coordinator.currentView {
                             case .home:
-                                NotchHomeView(albumArtNamespace: albumArtNamespace, showsFocusedPlayer: showsFocusedPlayer)
+                                NotchHomeView(albumArtNamespace: albumArtNamespace, showsFocusedPlayer: showsFocusedPlayer, layout: homeLayout)
                             case .live:
                                 LiveDashboardView()
                             case .shelf:
@@ -1083,14 +1080,14 @@ struct ContentView: View {
     }
 
     private var compactActivityLayout: CompactActivityLayout {
-        let wing: CGFloat
-        if upcomingCalendarActivity != nil { wing = 116 }
-        else if timerActivityIsVisible { wing = 79 }
-        else if activeDownload != nil || downloadWatcher.recentlyCompletedName != nil { wing = 86 }
-        else { wing = 98 }
-        return CompactActivityLayout(gap: sportsUsesPhysicalNotchLayout ? vm.closedNotchSize.width : 0,
-                                     height: usesNotchlessIslandPresentation ? floatingIslandHeight : vm.effectiveClosedNotchHeight,
-                                     wing: wing)
+        let kind: CompactActivityLayout.Kind
+        if upcomingCalendarActivity != nil { kind = .calendar }
+        else if timerActivityIsVisible { kind = .timer }
+        else if activeDownload != nil || activityVisibility.completedDownload { kind = .download }
+        else if activeWeatherAlert != nil { kind = .weather }
+        else { kind = .airPods }
+        return CompactActivityLayout(kind: kind, gap: cameraGap,
+                                     height: usesNotchlessIslandPresentation ? floatingIslandHeight : vm.effectiveClosedNotchHeight)
     }
 
     private func CalendarLiveActivity(event: EventModel) -> some View {
@@ -1099,12 +1096,28 @@ struct ContentView: View {
         return Button {
             if let destination { NSWorkspace.shared.open(destination) }
         } label: {
-            CompactActivityRow(layout: compactActivityLayout, symbol: icon, tint: .red,
-                               title: event.title, detail: Text(event.start, style: .time), neutralDetail: true)
+            CompactActivityRow(layout: compactActivityLayout, symbol: icon, tint: .white,
+                               title: event.title, detail: Text(event.start, style: .time))
         }
         .buttonStyle(.plain)
         .disabled(destination == nil)
         .help(event.meetingURL == nil ? event.title : "Join \(event.title)")
+    }
+
+    private func AirPodsLiveActivity(_ activity: AudioRoutingManager.AirPodsActivity) -> some View {
+        let device = audioDevices.devices.filter { $0.connected && $0.name == activity.name }
+        let battery = device.count == 1 ? device.first?.battery : nil
+        return Button {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
+        } label: {
+            CompactActivityRow(layout: compactActivityLayout, symbol: activity.symbol, tint: .white,
+                               title: "AirPods", detail: Text(battery.map { "\($0)%" } ?? "Connected"))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(battery.map { "\(activity.name) connected, \($0) percent battery" } ?? "\(activity.name) connected")
+        .help("Open Sound Settings")
     }
 
     private func TimerLiveActivity() -> some View {
@@ -1127,28 +1140,40 @@ struct ContentView: View {
         String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
+    private var activityCenterSpace: CGFloat {
+        let measuredGap = cameraGap
+        if measuredGap > 0 { return measuredGap }
+        return usesNotchlessIslandPresentation ? 0 : vm.closedNotchSize.width
+    }
+
+    private var activitySymbolSize: CGFloat {
+        min(24, max(16, vm.effectiveClosedNotchHeight - 12))
+    }
+
+    private var privacyActivityWidth: CGFloat {
+        activityCenterSpace + 2 * (activitySymbolSize + 4)
+    }
+
     @ViewBuilder
     func PrivacyLiveActivity() -> some View {
-        let side = max(0, vm.effectiveClosedNotchHeight - 12)
+        let side = activitySymbolSize
         let camera = privacyMonitor.cameraInUse
         let both = camera && privacyMonitor.microphoneInUse
         let color: Color = camera ? .green : .orange
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             ZStack {
-                Circle().fill(color)
                 Image(systemName: both ? "video.badge.waveform.fill" : camera ? "video.fill" : "mic.fill")
-                    .font(.system(size: max(9, side * 0.4), weight: .bold)).foregroundStyle(.black)
+                    .font(.system(size: max(10, side * 0.55), weight: .semibold)).foregroundStyle(color)
             }
             .frame(width: side, height: side)
-            .shadow(color: color.opacity(0.45), radius: 6)
-            Rectangle().fill(.black).frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
+            Color.clear.frame(width: activityCenterSpace)
             Circle()
                 .fill(color)
                 .frame(width: 7, height: 7)
-                .shadow(color: color.opacity(0.5), radius: 3)
                 .frame(width: side, height: side)
         }
-        .frame(height: vm.effectiveClosedNotchHeight)
+        .frame(height: usesNotchlessIslandPresentation ? floatingIslandHeight : vm.effectiveClosedNotchHeight)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(both ? "Camera and microphone active" : camera ? "Camera active" : "Microphone active")
     }
 
@@ -1162,7 +1187,7 @@ struct ContentView: View {
                 : download.formattedSize
             Button { downloadWatcher.reveal(download) } label: {
                 CompactActivityRow(layout: compactActivityLayout, symbol: "arrow.down.to.line",
-                                   tint: .cyan, title: title, detail: Text(size),
+                                   tint: .blue, title: title, detail: Text(size),
                                    numericValue: size, motion: activityMotion)
             }
             .buttonStyle(.plain)
@@ -1176,184 +1201,11 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    func SportsLiveActivity(game: SportsGame) -> some View {
-        Button {
-            if let url = game.gameURL { NSWorkspace.shared.open(url) }
-        } label: {
-            HStack(spacing: 5) {
-                SportsTeamLane(team: game.away, game: game, leading: false)
-
-                VStack(spacing: 2) {
-                    if game.isLive {
-                        Circle().fill(.red).frame(width: 5, height: 5)
-                    }
-                    Text(game.statusText)
-                        .font(.system(size: sportsUsesPhysicalNotchLayout ? 8 : 7, weight: .semibold, design: .rounded))
-                        .foregroundStyle(game.isLive ? .white : .secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: 42)
-
-                SportsTeamLane(team: game.home, game: game, leading: true)
-            }
-            .padding(.horizontal, 7)
-            .frame(width: 190, height: sportsActivityHeight)
-            .background(.black, in: RoundedRectangle(cornerRadius: sportsActivityCornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: sportsActivityCornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.1), lineWidth: 0.75)
-            }
-            .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(game.league.title), \(game.away.name) \(game.away.score), \(game.home.name) \(game.home.score), \(game.statusText)")
-        .help("Open game details")
-    }
-
-    @ViewBuilder
-    func SportsInlineNotchActivity(game: SportsGame) -> some View {
-        let side = max(18, vm.effectiveClosedNotchHeight - 12)
-
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                SportsTeamLogo(team: game.away, size: side)
-                Text(game.displayScore(for: game.away))
-                    .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 72, alignment: .trailing)
-
-            Rectangle()
-                .fill(.black)
-                .frame(width: vm.closedNotchSize.width - cornerRadiusInsets.closed.top)
-
-            HStack(spacing: 5) {
-                Text(game.displayScore(for: game.home))
-                    .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                SportsTeamLogo(team: game.home, size: side)
-            }
-            .frame(width: 72, alignment: .leading)
-        }
-        .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
-        .accessibilityLabel("\(game.away.name) \(game.away.score), \(game.home.name) \(game.home.score)")
-    }
-
-    @ViewBuilder
-    func SportsTeamLane(team: SportsTeam, game: SportsGame, leading: Bool) -> some View {
-        let logo = SportsTeamLogo(team: team, size: sportsActivityLogoSize)
-        let score = Text(game.displayScore(for: team))
-            .font(.system(size: sportsActivityScoreSize, weight: .bold, design: .rounded).monospacedDigit())
-            .foregroundStyle(.white)
-            .contentTransition(.numericText())
-
-        HStack(spacing: 6) {
-            if !leading { logo }
-
-            if leading { score }
-            Text(team.abbreviation)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(.white.opacity(0.78))
-            if !leading { score }
-
-            if leading { logo }
-        }
-        .frame(minWidth: 78)
-        .frame(height: 34)
-    }
-
-    @ViewBuilder
-    func SportsTeamLogo(team: SportsTeam, size: CGFloat) -> some View {
-        AsyncImage(url: team.logoURL) { phase in
-            if case .success(let image) = phase {
-                image
-                    .resizable()
-                    .interpolation(.high)
-                    .antialiased(true)
-                    .scaledToFit()
-            } else {
-                ZStack {
-                    Circle().fill(.white.opacity(0.12))
-                    Text(String(team.abbreviation.prefix(1)))
-                        .font(.system(size: max(8, size * 0.42), weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
-            }
-        }
-        .frame(width: size, height: size)
-    }
-
-    @ViewBuilder
-    func SportsScorePopdown(banner: SportsScoreBanner) -> some View {
-        let game = banner.game
-
-        Button {
-            if let url = game.gameURL { NSWorkspace.shared.open(url) }
-        } label: {
-            HStack(spacing: 11) {
-                ZStack {
-                    SportsTeamLogo(team: game.away, size: 28)
-                        .offset(x: -8)
-                    SportsTeamLogo(team: game.home, size: 28)
-                        .offset(x: 8)
-                }
-                .frame(width: 46, height: 32)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        if game.isLive {
-                            Circle()
-                                .fill(.red)
-                                .frame(width: 6, height: 6)
-                                .shadow(color: .red.opacity(0.65), radius: 3)
-                        }
-                        Text(banner.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                    }
-
-                    Text("\(banner.detail)  •  \(game.statusText)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 14)
-            .frame(width: 342, height: 62)
-            .background(.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(Rectangle())
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.75)
-            }
-            .shadow(color: .black.opacity(0.34), radius: 14, y: 7)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(banner.title), \(banner.detail), \(game.statusText)")
-    }
-
-    private func sportsColor(_ hex: String?) -> Color {
-        guard let hex else { return .blue }
-        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        guard cleaned.count == 6, let value = UInt64(cleaned, radix: 16) else { return .blue }
-        return Color(
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
-    }
-
     private func WeatherAlertLiveActivity(weather: WeatherSnapshot) -> some View {
         CompactActivityRow(layout: compactActivityLayout, symbol: weather.symbol, tint: .yellow,
-                           title: weather.condition, detail: Text("\(weather.temperature, specifier: "%.0f")°"), multicolor: true)
+                           title: weather.compactCondition, detail: Text("\(weather.temperature, specifier: "%.0f")°"))
             .accessibilityLabel("Weather alert, \(weather.condition), \(weather.temperature, specifier: "%.0f")°")
+            .help(weather.condition)
     }
 
     @ViewBuilder
@@ -1787,14 +1639,7 @@ struct GeneralDropTargetDelegate: DropDelegate {
 }
 
 /// Equal wings keep the camera centered. On an island the two labels share one row.
-private struct CompactActivityLayout {
-    let gap: CGFloat
-    let height: CGFloat
-    let wing: CGFloat
-    var width: CGFloat { gap > 0 ? gap + 2 * wing : wing + 78 }
-}
-
-private struct CompactActivityRow: View {
+struct CompactActivityRow: View {
     let layout: CompactActivityLayout
     let symbol: String
     let tint: Color
@@ -1804,8 +1649,6 @@ private struct CompactActivityRow: View {
     var countsDown = false
     var motion: Animation?
     var fraction: Double?
-    var multicolor = false
-    var neutralDetail = false
 
     // Keep the compact state legible even when the filename is very long.
     static func fileLabel(_ name: String) -> String {
@@ -1833,7 +1676,7 @@ private struct CompactActivityRow: View {
             .frame(width: iconSize - 2, height: iconSize - 2)
         } else {
             Image(systemName: symbol)
-                .symbolRenderingMode(multicolor ? .multicolor : .monochrome)
+                .symbolRenderingMode(.monochrome)
                 .font(.system(size: iconSize - 1, weight: .semibold))
                 .foregroundStyle(tint)
         }
@@ -1841,23 +1684,24 @@ private struct CompactActivityRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 5) {
-                glyph.frame(width: iconSize).accessibilityHidden(true)
+            HStack(spacing: 4) {
+                if layout.gap == 0 { glyph.frame(width: iconSize).accessibilityHidden(true) }
                 Text(title)
                     .font(compact ? .caption.weight(.medium) : .callout.weight(.medium))
                     .foregroundStyle(contrast == .increased ? Color.white : .white.opacity(0.88))
+                if layout.gap > 0 { glyph.frame(width: iconSize).accessibilityHidden(true) }
             }
-            .padding(.horizontal, 4)
+            .padding(.trailing, layout.gap > 0 ? 5 : 4)
             .frame(maxWidth: .infinity, alignment: layout.gap > 0 ? .trailing : .leading)
             if layout.gap > 0 { Color.clear.frame(width: layout.gap) }
             detail
                 .font(.system(compact ? .caption : .body, design: .rounded, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(contrast == .increased || multicolor || neutralDetail ? Color.white : tint)
+                .foregroundStyle(.white)
                 .contentTransition(numericValue == nil || motion == nil ? .identity : .numericText(countsDown: countsDown))
                 .animation(motion, value: numericValue)
-                .padding(.horizontal, 4)
-                .frame(width: layout.gap > 0 ? layout.wing : 78,
+                .padding(.leading, layout.gap > 0 ? 5 : 4)
+                .frame(width: layout.detailWidth,
                        alignment: layout.gap > 0 ? .leading : .trailing)
         }
         .lineLimit(1)
@@ -1865,5 +1709,164 @@ private struct CompactActivityRow: View {
         .frame(width: layout.width, height: layout.height)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+// The outer notch supplies the background and the menu-bar clipping shape.
+// A score update can expand that shape without drawing a second floating pill.
+private struct SportsTeamLogo: View {
+    let team: SportsTeam
+    let size: CGFloat
+
+    var body: some View {
+        AsyncImage(url: team.logoURL) { phase in
+            if case .success(let image) = phase {
+                image.resizable().interpolation(.high).scaledToFit()
+            } else {
+                Text(String(team.abbreviation.prefix(1)))
+                    .font(.system(size: max(10, size * 0.48), weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: size, height: size)
+                    .background(.white.opacity(0.16), in: Circle())
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct InlineScoreRow: View {
+    static let wing: CGFloat = 60
+    let game: SportsGame
+    let gap: CGFloat
+    let height: CGFloat
+    let motion: Animation?
+
+    var body: some View {
+        let side = min(22, max(14, height - 8))
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                SportsTeamLogo(team: game.away, size: side)
+                score(game.away)
+            }
+            .padding(.trailing, 5)
+            .frame(width: Self.wing, alignment: .trailing)
+
+            Color.clear.frame(width: gap)
+
+            HStack(spacing: 4) {
+                score(game.home)
+                SportsTeamLogo(team: game.home, size: side)
+            }
+            .padding(.leading, 5)
+            .frame(width: Self.wing, alignment: .leading)
+        }
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(game.away.name) \(game.away.score), \(game.home.name) \(game.home.score), \(game.statusText)")
+    }
+
+    private func score(_ team: SportsTeam) -> some View {
+        Text(game.displayScore(for: team))
+            .font(.system(.body, design: .rounded, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.9)
+            .contentTransition(motion == nil ? .identity : .numericText())
+            .animation(motion, value: team.score)
+    }
+}
+
+/// Only advertise an action to the pointer and VoiceOver when this game has a destination.
+private struct ScoreDestination<Content: View>: View {
+    let url: URL?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if let url {
+            Button { NSWorkspace.shared.open(url) } label: { content }
+                .buttonStyle(.plain)
+        } else {
+            content.accessibilityElement(children: .ignore)
+        }
+    }
+}
+
+struct IslandScoreRow: View {
+    static let width: CGFloat = 182
+    let game: SportsGame
+    let height: CGFloat
+    let motion: Animation?
+
+    var body: some View {
+        ScoreDestination(url: game.gameURL) {
+            HStack(spacing: 4) {
+                teamLane(game.away, home: false)
+                ViewThatFits(in: .horizontal) {
+                    Text(game.statusText).fixedSize()
+                    Text(game.isLive ? "Live" : game.isFinal ? "Final" : "Next")
+                }
+                .font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+                .frame(width: 36)
+                teamLane(game.home, home: true)
+            }
+            .frame(width: Self.width, height: height)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(game.league.title), \(game.away.name) \(game.away.score), \(game.home.name) \(game.home.score), \(game.statusText)")
+        .help("\(game.scoreSummary) · \(game.statusText)")
+    }
+
+    private func teamLane(_ team: SportsTeam, home: Bool) -> some View {
+        let logo = SportsTeamLogo(team: team, size: min(18, max(12, height - 4)))
+        let score = Text(game.displayScore(for: team))
+            .font(.system(.callout, design: .rounded, weight: .bold).monospacedDigit())
+            .foregroundStyle(.white)
+            .contentTransition(motion == nil ? .identity : .numericText())
+            .animation(motion, value: team.score)
+            .fixedSize()
+        return HStack(spacing: 3) {
+            if home { score } else { logo }
+            Text(team.abbreviation).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1).minimumScaleFactor(0.9)
+            if home { logo } else { score }
+        }
+        .frame(maxWidth: .infinity, alignment: home ? .leading : .trailing)
+    }
+}
+
+struct SportsScorePopdown: View {
+    static let width: CGFloat = 262
+    static let height: CGFloat = 54
+    static let cornerRadius: CGFloat = 20
+    let banner: SportsScoreBanner
+
+    var body: some View {
+        let game = banner.game
+        ScoreDestination(url: game.gameURL) {
+            HStack(spacing: 10) {
+                HStack(spacing: -6) {
+                    SportsTeamLogo(team: game.away, size: 24)
+                    SportsTeamLogo(team: game.home, size: 24)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(banner.title).font(.body.weight(.semibold)).foregroundStyle(.white)
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(banner.detail) · \(game.statusText)").fixedSize()
+                        Text(banner.detail)
+                    }
+                    .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.78))
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if game.gameURL != nil {
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.78))
+                }
+            }
+            .frame(width: Self.width, height: Self.height)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(banner.title), \(banner.detail), \(game.statusText)")
+        .help("\(banner.title) · \(banner.detail) · \(game.statusText)")
     }
 }

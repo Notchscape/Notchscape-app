@@ -292,6 +292,7 @@ private struct ClipboardBrowserView: View {
     private func clearPreview() { revealed = []; previewID = nil; copied = nil; query = ""; matched = [] }
     private func row(_ entry: ClipboardEntry) -> some View {
         let hidden = entry.sensitive == true && !revealed.contains(entry.id)
+        let spokenTitle = hidden ? String(localized: "sensitive copy") : entry.title
         return HStack(spacing: 8) {
             Image(systemName: hidden ? "lock.fill" : entry.kind?.symbol ?? "doc.text").foregroundStyle(.secondary).frame(width: 18)
             Button {
@@ -304,10 +305,18 @@ private struct ClipboardBrowserView: View {
                         Text(entry.source + (entry.sensitive == true ? (entry.expiresAt == nil ? " · Existing sensitive copy" : " · Short-lived copy") : "")).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-            }.buttonStyle(.plain).help(hidden ? "Reveal sensitive copy" : "Copy item")
+            }
+            .buttonStyle(.plain)
+            .help(hidden ? "Reveal sensitive copy" : "Copy item")
+            .accessibilityLabel(hidden ? "Reveal sensitive copy" : "Copy \(entry.title)")
             if copied == entry.id { Image(systemName: "checkmark").foregroundStyle(.green).accessibilityLabel("Copied") }
-            Button { tools.pin(entry) } label: { Image(systemName: entry.pinned ? "pin.fill" : "pin") }
-                .buttonStyle(.borderless).help(entry.pinned ? "Unpin item" : "Pin item").accessibilityLabel(entry.pinned ? "Unpin item" : "Pin item")
+            Button { tools.pin(entry) } label: {
+                Image(systemName: entry.pinned ? "pin.fill" : "pin")
+                    .compactMenuHitTarget()
+            }
+            .buttonStyle(.borderless)
+            .help(entry.pinned ? "Unpin item" : "Pin item")
+            .accessibilityLabel(entry.pinned ? "Unpin \(spokenTitle)" : "Pin \(spokenTitle)")
             Menu {
                 if !hidden { Button("Preview & Transform…") { previewID = entry.id } }
                 if revealed.contains(entry.id) { Button("Hide Sensitive Copy") { revealed.remove(entry.id) } }
@@ -320,7 +329,8 @@ private struct ClipboardBrowserView: View {
             } label: {
                 Image(systemName: "ellipsis").glassMenuLabel().compactMenuHitTarget()
             }
-            .menuIndicator(.hidden).help("Copy actions").accessibilityLabel("Copy actions")
+            .menuIndicator(.hidden).help("Copy actions")
+            .accessibilityLabel("Actions for \(spokenTitle)")
         }.padding(8).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 9))
     }
 }

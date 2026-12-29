@@ -31,6 +31,7 @@ class NotchscapeViewModel: NSObject, ObservableObject {
         }
     }
     var menuBarRevealInset: CGFloat = 0
+    @Published private(set) var headerClearance: CGFloat = 0
     var menuBarTransitionUntil: TimeInterval = 0
     var menuBarTransitionDestination: NSPoint?
     var isMenuBarTransitioning: Bool { ProcessInfo.processInfo.systemUptime < menuBarTransitionUntil }
@@ -216,9 +217,30 @@ class NotchscapeViewModel: NSObject, ObservableObject {
         return false
     }
 
+    var customHomeLayout: HomeLayoutConfiguration? {
+        let bridge = ScreenBridgeManager.shared
+        let mode = WorkspaceModeManager.shared.active
+        return HomeLayouts.shared.effective(for: screenUUID,
+            connected: bridge.connected && bridge.trusted,
+            agentWorking: Defaults[.agentStatusEnabled] && (mode?.allows(.agent) ?? true)
+                && AgentStatusManager.shared.activities.contains { $0.state == .working })
+    }
+
+    func updateHeaderClearance(_ clearance: CGFloat) {
+        guard clearance != headerClearance else { return }
+        headerClearance = clearance
+        refreshOpenNotchSize()
+    }
+
+    var expandedNotchSize: CGSize {
+        getOpenNotchSize(for: coordinator.currentView, showsFullHome: showsFullHomeDuringPlayback,
+                         homeLayout: customHomeLayout, headerClearance: headerClearance)
+    }
+
     func open() {
-        self.notchSize = getOpenNotchSize(for: coordinator.currentView, showsFullHome: showsFullHomeDuringPlayback)
+        self.notchSize = expandedNotchSize
         self.notchState = .open
+        onPointerSurfaceChange?()
         
         // Force music information update when notch is opened
         MusicManager.shared.forceUpdate()
@@ -226,7 +248,7 @@ class NotchscapeViewModel: NSObject, ObservableObject {
 
     func refreshOpenNotchSize() {
         guard notchState == .open else { return }
-        notchSize = getOpenNotchSize(for: coordinator.currentView, showsFullHome: showsFullHomeDuringPlayback)
+        notchSize = expandedNotchSize
     }
 
     func close() {

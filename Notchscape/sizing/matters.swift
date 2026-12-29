@@ -19,7 +19,8 @@ let weatherHomeOpenNotchSize: CGSize = .init(width: 768, height: 190)
 // sized independently so it can animate back to the original width.
 let openNotchSize: CGSize = .init(width: weatherHomeOpenNotchSize.width + 288, height: weatherHomeOpenNotchSize.height)
 private let usageDashboardOpenHeight: CGFloat = 230
-let windowSize: CGSize = .init(width: openNotchSize.width, height: usageDashboardOpenHeight + shadowPadding)
+let windowSize: CGSize = .init(width: openNotchSize.width,
+    height: usageDashboardOpenHeight + shadowPadding + NotchHeaderLayoutPolicy.maximumBarHeight)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 @MainActor func showsFocusedHomeMusic(on view: NotchViews, isPlaying: Bool, musicAllowed: Bool) -> Bool {
@@ -27,20 +28,26 @@ let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: 
     return view == .home && enabled && isPlaying && musicAllowed
 }
 
-@MainActor func getOpenNotchSize(for view: NotchViews = .home, showsFullHome: Bool = false) -> CGSize {
+@MainActor func getOpenNotchSize(for view: NotchViews = .home, showsFullHome: Bool = false,
+                                 homeLayout: HomeLayoutConfiguration? = nil,
+                                 headerClearance: CGFloat = 0) -> CGSize {
     let mode = WorkspaceModeManager.shared.active
-    if !showsFullHome && showsFocusedHomeMusic(on: view, isPlaying: MusicManager.shared.isPlaying,
+    if !showsFullHome && (homeLayout?.panel ?? HomeLayoutConfiguration.Panel.none) == .none && showsFocusedHomeMusic(on: view, isPlaying: MusicManager.shared.isPlaying,
                              musicAllowed: mode?.hidesPrivateContent != true && (mode?.allows(.music) ?? true)) {
         return CGSize(width: 440, height: 208)
     }
     let hidden = Defaults[.hiddenHomeWidgets]
-    let base = Defaults[.weatherEnabled] && !Defaults[.weatherOnLiveTab] && !hidden.contains(.weather)
-        ? weatherHomeOpenNotchSize
-        : standardOpenNotchSize
-    let quickActionsWidth: CGFloat = !Defaults[.quickActions].isEmpty && !hidden.contains(.quickActions) ? 144 : 0
+    let custom = view == .home ? homeLayout : nil
+    let hasWeather = custom.map { $0.widgets.contains(.weather) && Defaults[.weatherEnabled] }
+        ?? (Defaults[.weatherEnabled] && !Defaults[.weatherOnLiveTab] && !hidden.contains(.weather))
+    let base = hasWeather ? weatherHomeOpenNotchSize : standardOpenNotchSize
+    let hasQuickActions = custom?.widgets.contains(.quickActions) ?? !hidden.contains(.quickActions)
+    let quickActionsWidth: CGFloat = !Defaults[.quickActions].isEmpty && hasQuickActions ? 144 : 0
     let showsUsage = view == .system || (view == .live && Defaults[.agentUsageEnabled])
-    return CGSize(width: base.width + (Defaults[.appTheme].reservesHomeArtworkSpace ? 144 : 0) + quickActionsWidth,
-                  height: showsUsage ? usageDashboardOpenHeight : base.height)
+    let reservesArtwork = Defaults[.appTheme].reservesHomeArtworkSpace
+        && (custom?.panel ?? HomeLayoutConfiguration.Panel.none) == .none
+    return CGSize(width: base.width + (reservesArtwork ? 144 : 0) + quickActionsWidth,
+                  height: (showsUsage ? usageDashboardOpenHeight : base.height) + headerClearance)
 }
 
 enum MusicPlayerImageSizes {

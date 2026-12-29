@@ -191,21 +191,23 @@ final class FaceCameraPipeline: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         guard now.isFinite, now >= 0, now > lastFrameAt else { fail(.processingFailed); return }
         guard now - lastFrameAt >= configuration.minimumFrameInterval else { return }
         lastFrameAt = now
+        // Publish the display layer from the first delivered camera sample,
+        // independently of image conversion and the head-turn challenge.
+        if previewEnabled, !previewDeliveryPending, let source = previewSource, source.isValid {
+            previewDeliveryPending = true
+            let frame = FaceCameraPreview(sessionID: id, timestamp: now, source: source)
+            // Coalesce readiness delivery; native video never waits for this
+            // recognition heartbeat or copies camera images into SwiftUI.
+            eventQueue.async { [weak self] in
+                guard let self else { return }
+                onEvent(.preview(frame))
+                queue.async { [weak self] in self?.previewDeliveryPending = false }
+            }
+        }
         autoreleasepool {
             do {
                 guard let upright = analysisImage(from: Self.uprightImage(from: pixels, orientation: orientation)) else {
                     rejectProcessingFailure(at: now); return
-                }
-                if previewEnabled, !previewDeliveryPending, let source = previewSource, source.isValid {
-                    previewDeliveryPending = true
-                    let frame = FaceCameraPreview(sessionID: id, timestamp: now, source: source)
-                    // Coalesce readiness delivery; native video never waits for this
-                    // recognition heartbeat or copies camera images into SwiftUI.
-                    eventQueue.async { [weak self] in
-                        guard let self else { return }
-                        onEvent(.preview(frame))
-                        queue.async { [weak self] in self?.previewDeliveryPending = false }
-                    }
                 }
                 guard let issuedAt = challenge?.issuedAt, now >= issuedAt else { return }
                 let handler = VNImageRequestHandler(ciImage: upright, orientation: .up)

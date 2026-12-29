@@ -93,6 +93,20 @@ struct WorkspaceModePolicyTests {
             wasHiddenByPresentation: true, sameProcess: true, isCurrentlyHidden: false
         ), "Do not override the user's manual unhide")
 
+        check(AppActivationLockPolicy.canProtect("com.apple.TextEdit", ownBundleIdentifier: "app.notchscape"), "Regular apps can be protected")
+        for identifier in ["", " com.apple.TextEdit", "APP.NOTCHSCAPE", "com.apple.Finder",
+                           "com.apple.SystemPreferences", "com.apple.SystemSettings", "com.apple.WindowManager",
+                           "com.apple.loginwindow", "com.apple.dock"] {
+            check(!AppActivationLockPolicy.canProtect(identifier, ownBundleIdentifier: "app.notchscape"),
+                  "App Lock excludes the app itself and essential system surfaces")
+        }
+        for failedCondition in 0...6 {
+            check(AppActivationLockPolicy.canReopen(
+                authenticated: failedCondition != 0, sameRequest: failedCondition != 1,
+                desktopUnlocked: failedCondition != 2, protectionEnabled: failedCondition != 3,
+                appStillProtected: failedCondition != 4, appRunning: failedCondition != 5
+            ) == (failedCondition == 6), "Reopening requires all app authentication and lifecycle conditions")
+        }
         print("PASS: \(checks) temporary Mode and privacy policy checks")
     }
 }

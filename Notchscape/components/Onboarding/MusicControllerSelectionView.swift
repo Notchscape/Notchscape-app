@@ -31,14 +31,14 @@ struct MusicControllerSelectionView: View {
                 .fontWeight(.bold)
                 .padding(.top, 24)
 
-            Text("Select the music source you want to use. You can change this later in the app settings.")
+            Text("You can change this later in Media settings.")
                 .multilineTextAlignment(.center)
                 .font(.body)
                 .foregroundColor(.secondary)
                 .padding(.horizontal)
 
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     ForEach(availableMediaControllers) { controller in
                         ControllerOptionView(
                             controller: controller,
@@ -49,10 +49,7 @@ struct MusicControllerSelectionView: View {
                 }
                 .padding()
             }
-            //Disable scroll if there are 4 or fewer to avoid unnecessary scroll behavior
-            .scrollDisabled(availableMediaControllers.count <= 4)
-
-//            Spacer()
+            .scrollBounceBehavior(.basedOnSize)
 
             Button("Continue", action: {
                 self.mediaController = self.selectedMediaController
@@ -63,6 +60,7 @@ struct MusicControllerSelectionView: View {
                 onContinue()
             })
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
                 .padding(.bottom, 24)
         }
@@ -108,13 +106,7 @@ struct ControllerOptionView: View {
                     .padding(.bottom, 10)
             }
         }
-        .background(Color.effectiveAccent.opacity(isSelected ? 0.12 : 0),
-                    in: RoundedRectangle(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(isSelected ? Color.effectiveAccent : Color.secondary.opacity(0.3))
-                .allowsHitTesting(false)
-        }
+        .settingsChoiceSurface(selected: isSelected)
         .animation(NotchscapeMotion.feedback, value: isSelected)
         .respectsNotchscapeMotionPreference()
     }

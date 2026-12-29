@@ -19,12 +19,6 @@ struct HomeAssistantFullWindow: View {
                     .padding(.top, 20)
                     .padding(.bottom, 14)
 
-                Rectangle()
-                    .fill(.primary.opacity(0.08))
-                    .frame(height: 1)
-                    .padding(.horizontal, 24)
-                    .accessibilityHidden(true)
-
                 Group {
                     if model.configured {
                         HomeAssistantDashboardView(model: model)

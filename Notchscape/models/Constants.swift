@@ -82,6 +82,8 @@ enum OptionKeyAction: String, CaseIterable, Identifiable, Defaults.Serializable 
 
 extension Defaults.Keys {
     // Optional local tools. Private content is never stored in Defaults/sync.
+    static let appLockEnabled = Key<Bool>("appLockEnabled", default: false)
+    static let protectedAppIDs = Key<[String]>("protectedAppIDs", default: [])
     static let privacyProtectionEnabled = Key<Bool>("privacyProtectionEnabled", default: false)
     static let showToolsTab = Key<Bool>("showToolsTab", default: false)
     static let showComputerConnectTab = Key<Bool>("showComputerConnectTab", default: true)
@@ -258,6 +260,7 @@ extension Defaults.Keys {
     static let activityProfile = Key<ActivityProfile>("activityProfile", default: .everything)
     static let privacyActivitiesEnabled = Key<Bool>("privacyActivitiesEnabled", default: true)
     static let weatherAlertsEnabled = Key<Bool>("weatherAlertsEnabled", default: true)
+    static let airPodsActivityEnabled = Key<Bool>("airPodsActivityEnabled", default: false)
     static let timerActivitiesEnabled = Key<Bool>("timerActivitiesEnabled", default: true)
     static let agentStatusEnabled = Key<Bool>("agentStatusEnabled", default: true)
     static let liveActivityPriority = Key<LiveActivityPriority>("liveActivityPriority", default: .combined)

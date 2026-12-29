@@ -43,6 +43,22 @@ enum NotchHeaderLayoutPolicy {
     static let controlHeight = 30.0
     static let tabHeight = 32.0
     static let topInset = 8.0
+    static let maximumBarHeight = 64.0
+
+    // Bartender can monitor clicks in empty menu-bar space even when a
+    // nonactivating panel owns the click. Keep the entire control row clear.
+    // The external-display arrow already moves the window below the bar.
+    static func menuBarClearance(bartenderRunning: Bool, reservedTop: CGFloat,
+                                 safeTop: CGFloat, statusThickness: CGFloat,
+                                 windowInset: CGFloat) -> CGFloat {
+        guard bartenderRunning else { return 0 }
+        func bounded(_ measurement: CGFloat) -> CGFloat {
+            measurement.isFinite ? min(maximumBarHeight, max(0, measurement.rounded(.up))) : 0
+        }
+        let height = max(bounded(reservedTop), bounded(safeTop), bounded(statusThickness))
+        let inset = windowInset.isFinite ? max(0, windowInset) : 0
+        return max(0, height - inset)
+    }
 
     static func rowHeight(closedHeight: Double, hasPhysicalNotch: Bool) -> Double {
         let hardwareRow = hasPhysicalNotch && closedHeight.isFinite
@@ -74,6 +90,10 @@ struct PhysicalNotchGeometry: Equatable {
     let centerOffset: Double
     var expandedHeaderTopOffset: Double { -NotchHeaderLayoutPolicy.topInset }
 
+    func coverOffset(clearance: CGFloat) -> CGFloat {
+        expandedHeaderTopOffset - clearance
+    }
+
     static func resolve(screenFrame: CGRect, safeTop: Double,
                         leftArea: CGRect?, rightArea: CGRect?) -> Self? {
         guard safeTop.isFinite, safeTop > 0,
@@ -89,6 +109,38 @@ struct PhysicalNotchGeometry: Equatable {
     }
 }
 
+/// Closed activities are centered in the display, even when the camera isn't.
+/// Leave the same clear center on both sides so RTL content stays outside it too.
+struct CompactActivityLayout: Equatable {
+    enum Kind: CaseIterable {
+        case calendar, timer, download, weather, airPods
+
+        var wing: CGFloat {
+            switch self {
+            case .calendar: 96
+            case .timer: 64
+            case .download: 72
+            case .weather, .airPods: 80
+            }
+        }
+    }
+
+    let kind: Kind
+    let gap: CGFloat
+    let height: CGFloat
+    var detailWidth: CGFloat {
+        // Allow the connection status to fit when battery data isn't available.
+        gap > 0 ? kind.wing : kind == .airPods ? 76 : 68
+    }
+    var width: CGFloat { kind.wing + gap + detailWidth }
+
+    static func centeredGap(width: CGFloat, centerOffset: CGFloat) -> CGFloat {
+        guard width.isFinite, width > 0 else { return 0 }
+        let padded = width + 2 * abs(centerOffset)
+        return padded.isFinite ? padded : width
+    }
+}
+
 /// Fixed visible lanes around the measured camera gap. Implicit stack spacing
 /// or shorter decorative notch widths must not put the start of a HUD slider
 /// behind the physical housing. Values are in logical display points.
@@ -97,6 +149,23 @@ struct InlineHUDLanes: Equatable {
     let cutoutWidth: Double
     let trailingWidth: Double
     var totalWidth: Double { leadingWidth + cutoutWidth + trailingWidth }
+}
+
+/// Gestures arrive in physical coordinates, while SwiftUI lays out fill from leading.
+enum HorizontalTrack {
+    static func boundedLevel(_ value: CGFloat) -> CGFloat {
+        value.isFinite ? min(1, max(0, value)) : 0
+    }
+
+    static func percentage(_ value: CGFloat) -> String {
+        Double(boundedLevel(value)).formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    static func fraction(at x: CGFloat, width: CGFloat, rightToLeft: Bool) -> CGFloat? {
+        guard x.isFinite, width.isFinite, width > 0 else { return nil }
+        let position = min(width, max(0, x)) / width
+        return rightToLeft ? 1 - position : position
+    }
 }
 
 enum InlineHUDLayoutPolicy {

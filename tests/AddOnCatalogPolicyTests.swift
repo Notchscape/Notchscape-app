@@ -51,6 +51,10 @@ struct AddOnCatalogPolicyTests {
         check(homeAssistant.availability == .includedPreview && homeAssistant.settingsID == "HomeAssistant", "Home Assistant add-on opens its existing setup page")
         check(AddOnCatalog.items(in: .features, matching: "Nabu Casa remote").contains { $0.id == "home-assistant" }, "Home Assistant catalog explains remote connection options")
         check(homeAssistant.details.privacy.contains("Keychain") && homeAssistant.details.requirements.contains("Tailscale"), "Home Assistant details explain credential storage and optional remote access")
+        check(homeAssistant.details.highlights.contains { $0.contains("automatically") }
+            && homeAssistant.details.requirements.contains("HTTP only on a trusted local network")
+            && homeAssistant.details.requirements.contains("Public addresses require HTTPS"),
+            "Home Assistant setup describes automatic discovery and distinguishes local and public addresses")
         check(AddOnCatalog.items.filter { $0.appears(in: .themes) }.map(\.id) == ["holiday", "civic"], "Theme collections have one coherent surface")
         check(AddOnCatalog.items.filter { $0.appears(in: .installed) }.allSatisfy(\.isIncluded), "Installed filter only contains the bundled preview subset")
         check(ContentPackTrust.official.publicKey == nil, "No fabricated publisher key makes downloads appear available")

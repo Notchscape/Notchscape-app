@@ -14,6 +14,7 @@ struct FileShareView: View {
     var animateAirDropArrival = false
     @EnvironmentObject private var vm: NotchscapeViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @ObservedObject private var performance = AppPerformanceManager.shared
     @StateObject private var quickShare = QuickShareService.shared
     @Default(.quickShareProvider) var quickShareProvider: String
@@ -36,6 +37,7 @@ struct FileShareView: View {
         }
             .buttonStyle(.plain)
             .accessibilityLabel("Choose files to share using \(selectedProvider.id)")
+            .accessibilityValue(isProcessing || quickShare.isPickerOpen ? "Preparing to share" : "")
             .help("Choose files to share using \(selectedProvider.id)")
             .background(NSViewHost(view: $hostView))
             .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText, .data, .image], isTargeted: $vm.dropZoneTargeting) { providers in
@@ -62,26 +64,24 @@ struct FileShareView: View {
     }
 
     private var dropArea: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.thinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(
-                            vm.dropZoneTargeting
-                                ? Color.accentColor.opacity(0.9)
-                                : Color.white.opacity(borderHighlight ? 0.48 : 0.1),
-                            style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [6], dashPhase: dashPhase)
-                        )
-                )
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let active = vm.dropZoneTargeting
+        let canAnimate = !reduceMotion && !performance.suppressAnimations
+        let idleBorder = Color.primary.opacity(contrast == .increased ? 0.72 : borderHighlight ? 0.55 : 0.28)
+        return ZStack {
+            shape.strokeBorder(
+                active ? Color.accentColor : idleBorder,
+                style: StrokeStyle(lineWidth: active ? 2 : 1, lineCap: .round,
+                                   dash: active ? [] : [6], dashPhase: dashPhase)
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
 
             // Content
             VStack(spacing: 5) {
                 ZStack {
                     Circle()
-                        .fill(Color.white.opacity(
-                            vm.dropZoneTargeting ? 0.11 : 0.09
-                        ))
+                        .fill(active ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08))
                         .frame(width: 55, height: 55)
                     Group {
                         if let imgData = selectedProvider.imageData, let nsImg = NSImage(data: imgData) {
@@ -93,34 +93,31 @@ struct FileShareView: View {
                         }
                     }
                     .frame(width: 34, height: 34)
-                        .foregroundStyle(
-                            vm.dropZoneTargeting ? Color.accentColor : Color.gray
-                        )
-                        .scaleEffect(
-                            vm.dropZoneTargeting ? 1.06 : 1.0
-                        )
-                        .animation(NotchscapeMotion.selection, value: vm.dropZoneTargeting)
+                    .foregroundStyle(active ? Color.accentColor : .primary)
+                    .scaleEffect(active && canAnimate ? 1.05 : 1)
+                    .animation(canAnimate ? NotchscapeMotion.feedback : nil, value: active)
                 }
 
                 Text(selectedProvider.id)
                     .font(.system(.headline, design: .rounded))
-                    .foregroundColor(.white.opacity(0.8))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2).multilineTextAlignment(.center)
 
             }
             .padding(18)
             
             // Loading overlay
             if isProcessing || quickShare.isPickerOpen {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.black.opacity(0.3))
+                shape.fill(.black.opacity(0.45))
                     .overlay(
                         ProgressView()
                             .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                            .scaleEffect(0.8)
+                            .controlSize(.small)
                     )
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .standardMaterialPanel(tint: .clear, cornerRadius: 14)
+        .contentShape(shape)
         .respectsNotchscapeMotionPreference()
     }
 

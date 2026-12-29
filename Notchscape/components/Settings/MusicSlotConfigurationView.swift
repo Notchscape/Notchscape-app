@@ -12,9 +12,8 @@ import UniformTypeIdentifiers
 struct MusicSlotConfigurationView: View {
     @Default(.musicControlSlots) private var musicControlSlots
     @ObservedObject private var musicManager = MusicManager.shared
-    @State private var draggedSlot: MusicControlButton?
 
-    private let fixedSlotCount: Int = 5
+    private let fixedSlotCount = MusicControlButton.maxSlotCount
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -25,7 +24,7 @@ struct MusicSlotConfigurationView: View {
             HStack {
                 Spacer()
                 Button("Reset to Defaults") {
-                    withAnimation {
+                    withAnimation(NotchscapeMotion.selection) {
                         musicControlSlots = MusicControlButton.defaultLayout
                     }
                 }
@@ -35,6 +34,7 @@ struct MusicSlotConfigurationView: View {
         .onAppear {
             ensureSlotCapacity(fixedSlotCount)
         }
+        .respectsNotchscapeMotionPreference()
     }
 
     private var previewSection: some View {
@@ -45,29 +45,17 @@ struct MusicSlotConfigurationView: View {
                     Group {
                         if slot != .none {
                             slotPreview(for: slot)
-                                .frame(maxWidth: 44)
-                                .onDrag {
-                                    // remember what's being dragged for UX
-                                    DispatchQueue.main.async { draggedSlot = slot }
-                                    return NSItemProvider(object: NSString(string: "slot:\(index)"))
-                                }
-                                .onDrop(of: [UTType.plainText.identifier], isTargeted: nil) { providers in
-                                    let handled = handleDrop(providers, toIndex: index)
-                                    // clear drag state
-                                    DispatchQueue.main.async { draggedSlot = nil }
-                                    return handled
-                                }
+                                .onDrag { NSItemProvider(object: NSString(string: "slot:\(index)")) }
                         } else {
-                            // empty slot: allow drops but do not allow dragging
                             slotPreview(for: slot)
-                                .frame(maxWidth: 44)
-                                .onDrop(of: [UTType.plainText.identifier], isTargeted: nil) { providers in
-                                    let handled = handleDrop(providers, toIndex: index)
-                                    DispatchQueue.main.async { draggedSlot = nil }
-                                    return handled
-                                }
                         }
                     }
+                    .onDrop(of: [UTType.plainText.identifier], isTargeted: nil) { providers in
+                        handleDrop(providers, toIndex: index)
+                    }
+                    .contextMenu { slotPicker(at: index).pickerStyle(.inline) }
+                    .accessibilityRepresentation { slotPicker(at: index) }
+                    .help("Slot \(index + 1) · \(slot.label). Control-click to choose a control.")
                 }
             }
             .padding(12)
@@ -91,7 +79,7 @@ struct MusicSlotConfigurationView: View {
                 }
 
                 Text("Clear slot")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -102,13 +90,11 @@ struct MusicSlotConfigurationView: View {
 
     private var slotConfigurationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Layout Preview")
                     .font(.headline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("Drag items in the preview to reorder or drop from the palette")
-                    .font(.subheadline)
+                Text("Drag to reorder or Control-click a slot to change it.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
             previewSection
@@ -116,97 +102,48 @@ struct MusicSlotConfigurationView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Drag a control onto a slot")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("Available Controls")
+                    .font(.headline)
 
-                ScrollView(.horizontal) {
-                    HStack(spacing: 12) {
-                        ForEach(MusicControlButton.pickerOptions, id: \.self) { control in
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 10) {
+                    ForEach(MusicControlButton.pickerOptions, id: \.self) { control in
+                        Button {
+                            let index = musicControlSlots.firstIndex(of: .none) ?? 0
+                            updateSlot(control, at: index, movingExisting: false)
+                        } label: {
                             VStack(spacing: 6) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color(NSColor.controlBackgroundColor))
-                                        .frame(width: 44, height: 44)
-
-                                    if control != .none {
-                                        Image(systemName: control.iconName)
-                                            .font(.system(size: control.prefersLargeScale ? 18 : 15, weight: .medium))
-                                            .foregroundStyle(control == .none ? Color.secondary : Color.primary)
-                                            .frame(width: 28, height: 28)
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color(nsColor: .controlBackgroundColor))
+                                    .frame(width: 44, height: 44)
+                                    .overlay {
+                                        if control != .none {
+                                            Image(systemName: control.iconName)
+                                                .font(.system(size: control.prefersLargeScale ? 18 : 15, weight: .medium))
+                                                .accessibilityHidden(true)
+                                        }
                                     }
-                                }
-                                .cornerRadius(8)
-                                .contentShape(RoundedRectangle(cornerRadius: 8))
-                                .onDrag {
-                                    return NSItemProvider(object: NSString(string: "control:\(control.rawValue)"))
-                                }
-                                .onTapGesture {
-                                    if let idx = musicControlSlots.firstIndex(of: .none) {
-                                        updateSlot(control, at: idx)
-                                    } else {
-                                        withAnimation { updateSlot(control, at: 0) }
-                                    }
-                                }
-
                                 Text(control.label)
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .frame(width: 60)
+                                    .frame(maxWidth: .infinity)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2)
                             }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(NotchPressFeedback())
+                        .accessibilityLabel(control.label)
+                        .accessibilityHint("Places this control in the first empty slot, or replaces the first slot")
+                        .onDrag {
+                            NSItemProvider(object: NSString(string: "control:\(control.rawValue)"))
                         }
                     }
-                    .padding(.vertical, 4)
                 }
-                .scrollIndicators(.visible)
+                .padding(.vertical, 4)
             }
         }
     }
 
-    private func slotConfigRow(for index: Int) -> some View {
-        let currentSlot = slotValue(at: index)
-
-        return HStack(spacing: 12) {
-            Text("\(index + 1)")
-                .font(.system(size: 14, weight: .medium, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
-
-            Group {
-                if currentSlot != .none {
-                    slotPreview(for: currentSlot)
-                        .frame(height: 32)
-                        .onDrag {
-                            DispatchQueue.main.async { draggedSlot = currentSlot }
-                            return NSItemProvider(object: NSString(string: "slot:\(index)"))
-                        }
-                        .onDrop(of: [UTType.plainText.identifier], isTargeted: nil) { providers in
-                            let handled = handleDrop(providers, toIndex: index)
-                            DispatchQueue.main.async { draggedSlot = nil }
-                            return handled
-                        }
-                } else {
-                    // empty slot: allow drops but not dragging
-                    slotPreview(for: currentSlot)
-                        .frame(height: 32)
-                        .onDrop(of: [UTType.plainText.identifier], isTargeted: nil) { providers in
-                            let handled = handleDrop(providers, toIndex: index)
-                            DispatchQueue.main.async { draggedSlot = nil }
-                            return handled
-                        }
-                }
-            }
-
-            Spacer()
-        }
-        .padding(8)
-        .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
-        .cornerRadius(6)
-    }
-
-    @ViewBuilder
     private func slotPreview(for slot: MusicControlButton) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8)
@@ -221,7 +158,7 @@ struct MusicSlotConfigurationView: View {
             } else {
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                    .foregroundStyle(Color.secondary.opacity(0.3))
+                    .foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
             }
         }
@@ -232,11 +169,11 @@ struct MusicSlotConfigurationView: View {
     private func previewIconColor(for slot: MusicControlButton) -> Color {
         switch slot {
         case .shuffle:
-            return musicManager.isShuffled ? .red : .primary
+            return musicManager.isShuffled ? .accentColor : .primary
         case .repeatMode:
-            return musicManager.repeatMode != .off ? .red : .primary
+            return musicManager.repeatMode != .off ? .accentColor : .primary
         case .favorite:
-            return musicManager.isFavoriteTrack ? .red : .primary
+            return musicManager.isFavoriteTrack ? .accentColor : .primary
         case .playPause:
             return .primary
         default:
@@ -250,10 +187,19 @@ struct MusicSlotConfigurationView: View {
         musicControlSlots.append(contentsOf: Array(repeating: .none, count: missing))
     }
 
+    private func slotPicker(at index: Int) -> some View {
+        Picker("Music control \(index + 1)", selection: slotBinding(for: index)) {
+            Text("Empty slot").tag(MusicControlButton.none)
+            ForEach(MusicControlButton.pickerOptions, id: \.self) { control in
+                Label(control.label, systemImage: control.iconName).tag(control)
+            }
+        }
+    }
+
     private func slotBinding(for index: Int) -> Binding<MusicControlButton> {
         Binding(
             get: { slotValue(at: index) },
-            set: { newValue in updateSlot(newValue, at: index) }
+            set: { updateSlot($0, at: index) }
         )
     }
 
@@ -334,22 +280,22 @@ struct MusicSlotConfigurationView: View {
         } else if raw.hasPrefix("control:") {
             let val = raw.replacingOccurrences(of: "control:", with: "")
             if let control = MusicControlButton(rawValue: val) {
-                // If this control already exists in another slot, clear that original slot
-                var slots = musicControlSlots
-                if let existing = slots.firstIndex(of: control), existing != toIndex {
-                    slots[existing] = .none
-                    musicControlSlots = slots
-                }
-
                 updateSlot(control, at: toIndex)
             }
         }
     }
 
-    private func updateSlot(_ value: MusicControlButton, at index: Int) {
+    private func updateSlot(_ value: MusicControlButton, at index: Int, movingExisting: Bool = true) {
+        guard (0..<fixedSlotCount).contains(index) else { return }
         var slots = musicControlSlots
         if index >= slots.count {
             slots.append(contentsOf: Array(repeating: .none, count: index - slots.count + 1))
+        }
+        guard slots[index] != value else { return }
+        // Move the control in one preference write so the player never renders
+        // a transient layout with the control missing during a reassignment.
+        if movingExisting, value != .none, let previous = slots.firstIndex(of: value) {
+            slots[previous] = .none
         }
         slots[index] = value
         musicControlSlots = slots

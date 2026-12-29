@@ -123,6 +123,7 @@ struct PrivacyProtectionSettings: View {
 
     var body: some View {
         Form {
+            AppLockSettingsSection()
             Section {
                 Button("Open File Encryption…", systemImage: "lock.doc") {
                     WorkspaceToolsWindowController.shared.showFileEncryption()
@@ -158,6 +159,55 @@ struct PrivacyProtectionSettings: View {
             }
         }
         .navigationTitle("Privacy & Protection")
+    }
+}
+
+private struct AppLockSettingsSection: View {
+    @Default(.appLockEnabled) private var enabled
+    @Default(.protectedAppIDs) private var apps
+
+    var body: some View {
+        Section {
+            Toggle("Require authentication for selected apps", isOn: $enabled)
+                .toggleStyle(CompactSwitchToggleStyle())
+            ForEach(apps, id: \.self) { identifier in
+                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)
+                let name = url?.deletingPathExtension().lastPathComponent ?? identifier
+                LabeledContent {
+                    Button("Remove", systemImage: "minus.circle") {
+                        apps.removeAll { $0 == identifier }
+                    }
+                    .labelStyle(.iconOnly).compactMenuHitTarget()
+                    .accessibilityLabel("Remove \(name) from App Lock")
+                } label: {
+                    Label(name, systemImage: "app")
+                }
+            }
+            Button("Add Apps…", systemImage: "plus") {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.application]
+                panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+                panel.allowsMultipleSelection = true
+                panel.canChooseDirectories = false
+                panel.prompt = "Add Apps"
+                panel.begin { result in
+                    guard result == .OK else { return }
+                    var selected = Set(apps)
+                    for url in panel.urls {
+                        guard selected.count < 24,
+                              let id = Bundle(url: url)?.bundleIdentifier,
+                              AppLockManager.canProtect(id) else { continue }
+                        selected.insert(id)
+                    }
+                    apps = selected.sorted()
+                }
+            }
+            .disabled(apps.count >= 24)
+        } header: {
+            Text("App Lock")
+        } footer: {
+            Text("When a protected app comes forward, Notchscape hides it and asks for macOS authentication. It locks again when you switch apps. This privacy gate works while Notchscape runs and does not encrypt app data or prevent background access.")
+        }
     }
 }
 

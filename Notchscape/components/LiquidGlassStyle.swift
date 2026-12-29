@@ -8,13 +8,12 @@ private struct HomeTileSurfaceModifier: ViewModifier {
     @ObservedObject private var performance = AppPerformanceManager.shared
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.background {
+            let opaque = performance.reduceTransparency || reduceTransparency || contrast == .increased
             if theme == .system {
                 let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-                let opaque = performance.reduceTransparency || reduceTransparency || contrast == .increased
                 shape.fill(opaque ? Color(white: 0.15) : Color.white.opacity(0.12))
                     .overlay {
                         shape.strokeBorder(.white.opacity(contrast == .increased ? 0.44 : 0.16), lineWidth: 1)
@@ -24,7 +23,7 @@ private struct HomeTileSurfaceModifier: ViewModifier {
                         reduceTransparency: opaque, increasedContrast: contrast == .increased))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-            } else if style != .original {
+            } else if style != .original || opaque {
                 Color.clear.standardMaterialPanel(cornerRadius: 16)
                     .opacity(HomeTileSurfacePolicy.opacity(style: style, transparency: transparency,
                         reduceTransparency: performance.reduceTransparency || reduceTransparency,
@@ -56,9 +55,7 @@ enum AgentProviderStyle {
     }
 
     static func accent(for provider: String) -> Color {
-        isClaude(provider)
-            ? Color(red: 0.86, green: 0.40, blue: 0.24)
-            : Color(red: 0.34, green: 0.20, blue: 0.72)
+        isClaude(provider) ? .orange : .indigo
     }
 
     static func secondary(for provider: String) -> Color {
@@ -92,36 +89,29 @@ struct AgentProviderMark: View {
         switch state {
         case .completed: return "checkmark"
         case .interrupted: return "pause.fill"
-        case .needsInput: return "exclamationmark"
+        case .needsInput: return "ellipsis.message.fill"
         case .usageLimited: return "exclamationmark"
         case .working: return AgentProviderStyle.symbol(for: provider)
         }
     }
 
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var rendering: GlassPresentationPolicy {
-        glassRenderingPolicy(performance: performance, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion, increasedContrast: contrast == .increased)
-    }
 
     private var glyph: some View {
         Image(systemName: symbol)
-            .font(.system(size: max(9, size * 0.4), weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
+            .font(.system(size: max(10, size * 0.45), weight: .semibold))
+            .foregroundStyle(Color(nsColor: .contrastingForeground(on: NSColor(accent))))
     }
 
     @ViewBuilder private var statusGlyph: some View {
-        if rendering.allowsDecorativeMotion {
-            glyph.symbolEffect(.bounce, value: state == .completed || state == .usageLimited)
+        if !reduceMotion && !performance.suppressAnimations {
+            glyph.symbolEffect(.bounce, options: .nonRepeating, value: state)
         } else { glyph }
     }
 
     var body: some View {
         statusGlyph.frame(width: size, height: size)
-            .notchGlassSurface(in: Circle(), tint: accent, interactive: false,
-                               tintStrength: 0.55, opaqueFill: accent)
+            .background(accent, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -135,7 +125,7 @@ struct LiquidGlassSettingsBackground: View {
     }
 }
 
-/// One accessibility/performance decision shared by controls and static marks.
+/// One accessibility and performance decision for floating controls and content panels.
 @MainActor
 private func glassRenderingPolicy(performance: AppPerformanceManager, reduceTransparency: Bool, reduceMotion: Bool, increasedContrast: Bool) -> GlassPresentationPolicy {
     let native: Bool
@@ -193,7 +183,8 @@ struct GlassSettingsSlider<Label: View>: View {
                 CustomSlider(value: $value, range: range, color: .accentColor,
                              dragging: $dragging, lastDragged: .constant(.distantPast),
                              usesScrubLens: true, showsRestingThumb: true, step: step)
-                    .frame(minWidth: 72, idealWidth: 150, maxWidth: 210, minHeight: 22)
+                    .frame(minWidth: 72, idealWidth: 150, maxWidth: 210)
+                    .frame(height: 22)
                     .accessibilityRepresentation { nativeSlider }
             } label: {
                 label.accessibilityHidden(true)
@@ -225,15 +216,28 @@ struct GlassSegments<Option: Hashable>: View {
     var selectionTint: (Option) -> Color = { _ in .accentColor }
     var symbol: (Option) -> String? = { _ in nil }
     var isOptionEnabled: (Option) -> Bool = { _ in true }
+    // Opt in only for controls pinned outside scrolling content.
+    var glassAtRest = false
     let label: (Option) -> String
     @Namespace private var gestureSpace
     @GestureState private var dragLocation: CGFloat?
     @FocusState private var focused: Bool
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorSchemeContrast) private var contrast
     @ObservedObject private var performance = AppPerformanceManager.shared
+
+    private var renderingPolicy: GlassPresentationPolicy {
+        glassRenderingPolicy(performance: performance, reduceTransparency: reduceTransparency,
+                             reduceMotion: reduceMotion, increasedContrast: contrast == .increased)
+    }
+
+    private var lifted: Bool {
+        dragLocation != nil && renderingPolicy.usesNativeGlass && renderingPolicy.allowsDecorativeMotion
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -242,12 +246,16 @@ struct GlassSegments<Option: Hashable>: View {
             let selectedIndex = options.firstIndex(of: selection) ?? 0
             let center = dragLocation ?? (CGFloat(visualIndex(selectedIndex)) + 0.5) * cell
             let position = min(max(center - cell / 2, 0), max(0, width - cell))
-            let highlighted = dragLocation.flatMap { index(at: $0, width: width) } ?? selectedIndex
+            let highlighted = dragLocation.flatMap { index(at: $0, width: width) }
+                .flatMap { isOptionEnabled(options[$0]) ? $0 : nil } ?? selectedIndex
 
             ZStack(alignment: .center) {
                 selectionPill(tint: selectionTint(options.indices.contains(highlighted) ? options[highlighted] : selection))
-                    .frame(width: max(0, cell - 2), height: 26)
-                    .position(x: position + cell / 2, y: 13)
+                    .frame(width: max(0, cell - 2), height: 28)
+                    .scaleEffect(lifted ? 1.035 : 1)
+                    .position(x: position + cell / 2, y: lifted ? 12 : 14)
+                    .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.feedback,
+                               value: lifted)
                     .animation(reduceMotion || performance.suppressAnimations || dragLocation != nil
                                ? nil : NotchscapeMotion.selection, value: position)
                     .allowsHitTesting(false)
@@ -266,7 +274,7 @@ struct GlassSegments<Option: Hashable>: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                             .padding(.horizontal, 4)
-                            .frame(maxWidth: .infinity, minHeight: 26)
+                            .frame(maxWidth: .infinity, minHeight: 28)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -274,6 +282,7 @@ struct GlassSegments<Option: Hashable>: View {
                         .accessibilityAddTraits(index == selectedIndex ? .isSelected : [])
                     }
                 }
+                .environment(\.layoutDirection, layoutDirection)
             }
             .contentShape(Rectangle())
             .coordinateSpace(name: gestureSpace)
@@ -291,11 +300,14 @@ struct GlassSegments<Option: Hashable>: View {
                     }
             )
         }
-        .frame(height: 26)
+        // Drag locations and the pill use physical x coordinates. Mirror the
+        // button row once, keeping the visual hit map and the pill in sync.
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(height: 28)
         .padding(3)
         .background(.quaternary, in: Capsule())
         .opacity(isEnabled ? 1 : 0.5)
-        .focusable(isEnabled)
+        .focusable(isEnabled, interactions: .activate)
         .focused($focused)
         .focusEffectDisabled()
         .onMoveCommand { direction in
@@ -310,14 +322,25 @@ struct GlassSegments<Option: Hashable>: View {
         .accessibilityRepresentation { nativePicker }
     }
 
-    private func selectionPill(tint: Color) -> some View {
+    @ViewBuilder private func selectionPill(tint: Color) -> some View {
         let showsFocus = focused && dragLocation == nil
-        return Capsule()
-            .fill(tint.opacity(contrast == .increased ? 0.38 : 0.25))
-            .overlay {
-                Capsule().strokeBorder(showsFocus ? tint : Color.primary.opacity(0.18),
-                                       lineWidth: showsFocus ? 1.5 : 1)
+        let strongEdge = contrast == .increased || differentiateWithoutColor
+        let showsGlass = lifted || (glassAtRest && renderingPolicy.usesNativeGlass)
+        Group {
+            if showsGlass {
+                Color.clear.notchGlassSurface(in: Capsule(), tint: tint, interactive: false,
+                                              tintStrength: 0.22)
+            } else {
+                Capsule().fill(tint.opacity(0.22))
             }
+        }
+        .overlay {
+            if !showsGlass || strongEdge || showsFocus {
+                Capsule().strokeBorder(showsFocus ? Color(nsColor: .keyboardFocusIndicatorColor)
+                                       : Color.primary.opacity(strongEdge ? 0.72 : 0.18),
+                                       lineWidth: showsFocus ? 2 : strongEdge ? 1.5 : 0.5)
+            }
+        }
     }
 
     private func visualIndex(_ index: Int) -> Int {
@@ -388,10 +411,14 @@ private struct ContentPanelModifier: ViewModifier {
         let opaque = glassRenderingPolicy(performance: performance, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion, increasedContrast: contrast == .increased).usesOpaqueSurfaces
         if opaque {
             content.background(Color(nsColor: .controlBackgroundColor), in: shape)
-                .overlay { shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.5 : 0.12), lineWidth: contrast == .increased ? 1 : 0.5) }
+                .overlay {
+                    shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.5 : 0.12),
+                                       lineWidth: contrast == .increased ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                }
         } else {
             content.background(.regularMaterial, in: shape)
-                .overlay { shape.strokeBorder(tint.opacity(0.12), lineWidth: 0.5) }
+                .overlay { shape.strokeBorder(tint.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false) }
         }
     }
 }
@@ -414,7 +441,11 @@ private struct NotchGlassSurfaceModifier<Surface: InsettableShape>: ViewModifier
         let rendering = glassRenderingPolicy(performance: performance, reduceTransparency: reduceTransparency, reduceMotion: reduceMotion, increasedContrast: contrast == .increased)
         if rendering.usesOpaqueSurfaces {
             content.background(opaqueFill, in: shape)
-                .overlay { shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.5 : 0.18), lineWidth: contrast == .increased ? 1 : 0.5) }
+                .overlay {
+                    shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.5 : 0.18),
+                                       lineWidth: contrast == .increased ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                }
         } else if #available(macOS 26.0, *), rendering.usesNativeGlass {
             let material: Glass = overArtwork ? .clear : .regular
             let glass = tint.map { material.tint($0.opacity(tintStrength)) } ?? material
@@ -422,7 +453,7 @@ private struct NotchGlassSurfaceModifier<Surface: InsettableShape>: ViewModifier
         } else {
             content.background(.regularMaterial, in: shape)
                 .background(tint?.opacity(tintStrength) ?? .clear, in: shape)
-                .overlay { shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.5) }
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.5).allowsHitTesting(false) }
         }
     }
 }
@@ -441,7 +472,31 @@ private struct AppMotionPreference: ViewModifier {
     }
 }
 
-/// Feedback for icon buttons that draw their own surface.
+/// Choice tiles sit in the content layer, with a separate checkmark in each label.
+private struct SettingsChoiceSurface: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    let selected: Bool
+    let tint: Color
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let strongEdge = contrast == .increased || differentiateWithoutColor
+        content
+            .background(selected ? tint.opacity(0.10) : Color.primary.opacity(0.03), in: shape)
+            .overlay {
+                if selected || contrast == .increased {
+                    shape.strokeBorder(strongEdge ? Color.primary.opacity(selected ? 0.85 : 0.35) : tint,
+                                       lineWidth: selected ? 1.5 : 0.5)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(shape)
+    }
+}
+
+/// A disclosure row opens from either the label or the surrounding space.
 struct FullWidthDisclosureStyle: DisclosureGroupStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
@@ -467,7 +522,7 @@ struct FullWidthDisclosureStyle: DisclosureGroupStyle {
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(NotchPressFeedback())
+            .buttonStyle(NotchPressFeedback(pressedScale: 1))
             .accessibilityValue(configuration.isExpanded ? Text("Expanded") : Text("Collapsed"))
             if configuration.isExpanded {
                 configuration.content
@@ -478,6 +533,7 @@ struct FullWidthDisclosureStyle: DisclosureGroupStyle {
 }
 
 struct NotchPressFeedback: ButtonStyle {
+    var pressedScale: CGFloat = 0.97
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @ObservedObject private var performance = AppPerformanceManager.shared
@@ -486,13 +542,17 @@ struct NotchPressFeedback: ButtonStyle {
         let pressed = isEnabled && configuration.isPressed
         let motion = !reduceMotion && !performance.suppressAnimations
         configuration.label
-            .scaleEffect(pressed && motion ? 0.93 : 1)
+            .scaleEffect(pressed && motion ? pressedScale : 1)
             .opacity(!isEnabled ? 0.42 : pressed ? 0.84 : 1)
             .animation(motion ? NotchscapeMotion.feedback : nil, value: pressed)
     }
 }
 
 extension View {
+    func settingsChoiceSurface(selected: Bool, tint: Color = .effectiveAccent, radius: CGFloat = 12) -> some View {
+        modifier(SettingsChoiceSurface(selected: selected, tint: tint, radius: radius))
+    }
+
     func compactMenuHitTarget(width: CGFloat = 32, height: CGFloat = 32) -> some View {
         frame(minWidth: width, minHeight: height)
             .contentShape(.interaction, Rectangle())
@@ -522,7 +582,7 @@ extension View {
         modifier(NotchGlassButtonModifier(prominent: prominent, circular: circular, diameter: CGFloat(GlassPresentationPolicy.controlDiameter(Double(diameter))), brighter: brighter))
     }
 
-    func standardMaterialPanel(tint: Color = .white, cornerRadius: CGFloat = 18) -> some View {
+    func standardMaterialPanel(tint: Color = .primary, cornerRadius: CGFloat = 18) -> some View {
         modifier(ContentPanelModifier(tint: tint, cornerRadius: cornerRadius))
     }
 

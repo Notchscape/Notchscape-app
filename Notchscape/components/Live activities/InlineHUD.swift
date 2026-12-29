@@ -76,7 +76,7 @@ struct InlineHUD: View {
                 .foregroundStyle(.white)
                 .symbolVariant(.fill)
                 
-                Text(Type2Name(type))
+                Text(type.indicatorLabel)
                     .font(.subheadline)
                     .fontWeight(.medium)
                     .lineLimit(1)
@@ -93,7 +93,7 @@ struct InlineHUD: View {
             HStack {
                 if (type == .mic) {
                     Text(value.isZero ? "muted" : "unmuted")
-                        .foregroundStyle(.gray)
+                        .foregroundStyle(.white.opacity(0.84))
                         .lineLimit(1)
                         .allowsTightening(true)
                         .multilineTextAlignment(.trailing)
@@ -101,7 +101,7 @@ struct InlineHUD: View {
                         .contentTransition(.interpolate)
                 } else {
                         HStack {
-                        DraggableProgressBar(value: $value, onChange: { v in
+                        DraggableProgressBar(value: $value, type: type, onChange: { v in
                             if type == .volume {
                                 VolumeManager.shared.setAbsolute(Float32(v))
                             } else if type == .brightness {
@@ -112,15 +112,16 @@ struct InlineHUD: View {
                             Text("muted")
                                 .font(.caption)
                                 .fontWeight(.medium)
-                                .foregroundStyle(.gray)
+                                .foregroundStyle(.white.opacity(0.84))
                                 .lineLimit(1)
                                 .allowsTightening(true)
                                 .multilineTextAlignment(.trailing)
                         } else if Defaults[.showClosedNotchHUDPercentage] {
-                            Text("\(Int(value * 100))%")
+                            Text(HorizontalTrack.percentage(value))
                                 .font(.caption)
                                 .fontWeight(.medium)
-                                .foregroundStyle(.gray)
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.84))
                                 .lineLimit(1)
                                 .allowsTightening(true)
                                 .multilineTextAlignment(.trailing)
@@ -133,6 +134,7 @@ struct InlineHUD: View {
             .conditionalModifier(lanes != nil) { view in view.clipped() }
         }
         .frame(height: vm.closedNotchSize.height + (hoverAnimation ? 8 : 0), alignment: .center)
+        .respectsNotchscapeMotionPreference()
     }
     
     func SpeakerSymbol(_ value: CGFloat) -> String {
@@ -158,21 +160,6 @@ struct InlineHUD: View {
                 return "sun.max"
             default:
                 return "sun.min"
-        }
-    }
-    
-    func Type2Name(_ type: SneakContentType) -> String {
-        switch(type) {
-            case .volume:
-                return "Volume"
-            case .brightness:
-                return "Brightness"
-            case .backlight:
-                return "Backlight"
-            case .mic:
-                return "Mic"
-            default:
-                return ""
         }
     }
 }

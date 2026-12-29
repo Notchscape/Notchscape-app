@@ -43,6 +43,11 @@ struct WeatherSnapshot: Equatable {
         }
     }
 
+    /// The full spoken condition is retained in the notification's accessibility label.
+    var compactCondition: String {
+        (95...99).contains(weatherCode) ? "Storms" : condition
+    }
+
     var isAlertWorthy: Bool {
         switch weatherCode {
         case 65...67, 75...77, 82, 86, 95...99: true

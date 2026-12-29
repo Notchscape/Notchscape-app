@@ -93,6 +93,7 @@
 		C0D3A01E000000000000001E /* UtilityToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F01E000000000000001E; };
 		C0D3A01F000000000000001F /* WorkspaceModeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F01F000000000000001F; };
 		C0D3A0200000000000000020 /* WorkspaceModeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F0200000000000000020; };
+		C0D3A7200000000000000720 /* AppLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F7200000000000000720; };
 		C0D3A0210000000000000021 /* WorkspaceModesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F0210000000000000021; };
 		C0D3A0110000000000000011 /* ProductivityModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F0110000000000000011; };
 		C0D3A0120000000000000012 /* LocalToolsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D3F0120000000000000012; };
@@ -391,6 +392,7 @@
 		C0D3F01E000000000000001E /* UtilityToolsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UtilityToolsView.swift; sourceTree = "<group>"; };
 		C0D3F01F000000000000001F /* WorkspaceModeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceModeModels.swift; sourceTree = "<group>"; };
 		C0D3F0200000000000000020 /* WorkspaceModeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceModeManager.swift; sourceTree = "<group>"; };
+		C0D3F7200000000000000720 /* AppLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockManager.swift; sourceTree = "<group>"; };
 		C0D3F0210000000000000021 /* WorkspaceModesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceModesView.swift; sourceTree = "<group>"; };
 		C0D3F0110000000000000011 /* ProductivityModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductivityModels.swift; sourceTree = "<group>"; };
 		C0D3F0120000000000000012 /* LocalToolsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalToolsManager.swift; sourceTree = "<group>"; };
@@ -781,6 +783,7 @@
 				C0D3F0120000000000000012 /* LocalToolsManager.swift */,
 				C0D3F01C000000000000001C /* NotchWallpaperManager.swift */,
 				C0D3F0200000000000000020 /* WorkspaceModeManager.swift */,
+				C0D3F7200000000000000720 /* AppLockManager.swift */,
 				C0D3F0160000000000000016 /* AppleNotesSyncManager.swift */,
 				C0D3F0130000000000000013 /* DeviceControlsManager.swift */,
 				C0D3F0140000000000000014 /* AgentInsightsManager.swift */,
@@ -1341,6 +1344,7 @@
 				C0D3A01E000000000000001E /* UtilityToolsView.swift in Sources */,
 				C0D3A01F000000000000001F /* WorkspaceModeModels.swift in Sources */,
 				C0D3A0200000000000000020 /* WorkspaceModeManager.swift in Sources */,
+				C0D3A7200000000000000720 /* AppLockManager.swift in Sources */,
 				C0D3A0210000000000000021 /* WorkspaceModesView.swift in Sources */,
 				C0D3A0220000000000000022 /* WorkspaceToolsModels.swift in Sources */,
 				C0D3A0290000000000000029 /* AppearanceRecipe.swift in Sources */,
@@ -1509,7 +1513,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "$(NOTCHSCAPE_DOCK_SIGNING_IDENTITY)";
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 497;
+				CURRENT_PROJECT_VERSION = 508;
 				DEVELOPMENT_TEAM = 6H86CTRJCP;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1518,7 +1522,7 @@
 				INFOPLIST_KEY_CFBundleName = "Notchscape Dock Widget";
 				INFOPLIST_KEY_CFBundleDisplayName = "Notchscape Dock Widget";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = "2.9.19";
+				MARKETING_VERSION = "2.9.20";
 				NOTCHSCAPE_DOCK_SIGNING_IDENTITY = "Apple Development: grechgraden@icloud.com (P45575RL23)";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.graden-grech.Notchscape.DockWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1543,7 +1547,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "$(NOTCHSCAPE_DOCK_SIGNING_IDENTITY)";
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 497;
+				CURRENT_PROJECT_VERSION = 508;
 				DEVELOPMENT_TEAM = 6H86CTRJCP;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1552,7 +1556,7 @@
 				INFOPLIST_KEY_CFBundleName = "Notchscape Dock Widget";
 				INFOPLIST_KEY_CFBundleDisplayName = "Notchscape Dock Widget";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = "2.9.19";
+				MARKETING_VERSION = "2.9.20";
 				NOTCHSCAPE_DOCK_SIGNING_IDENTITY = "Apple Development: grechgraden@icloud.com (P45575RL23)";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.graden-grech.Notchscape.DockWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1576,14 +1580,14 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development: grechgraden@icloud.com (P45575RL23)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 497;
+				CURRENT_PROJECT_VERSION = 508;
 				DEVELOPMENT_TEAM = 6H86CTRJCP;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NotchscapeHelper/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = NotchscapeHelper;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = "2.9.19";
+				MARKETING_VERSION = "2.9.20";
 				PRODUCT_BUNDLE_IDENTIFIER = theboringteam.boringnotch.BoringNotchXPCHelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1601,14 +1605,14 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development: grechgraden@icloud.com (P45575RL23)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 497;
+				CURRENT_PROJECT_VERSION = 508;
 				DEVELOPMENT_TEAM = 6H86CTRJCP;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NotchscapeHelper/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = NotchscapeHelper;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = "2.9.19";
+				MARKETING_VERSION = "2.9.20";
 				PRODUCT_BUNDLE_IDENTIFIER = theboringteam.boringnotch.BoringNotchXPCHelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1755,7 +1759,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development: grechgraden@icloud.com (P45575RL23)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 497;
+				CURRENT_PROJECT_VERSION = 508;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Notchscape/Preview Content\"";
 				DEVELOPMENT_TEAM = 6H86CTRJCP;
@@ -1785,7 +1789,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = "2.9.19";
+				MARKETING_VERSION = "2.9.20";
 				PRODUCT_BUNDLE_IDENTIFIER = theboringteam.boringnotch;
 				PRODUCT_MODULE_NAME = Notchscape;
 				PRODUCT_NAME = Notchscape;
@@ -1814,7 +1818,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development: grechgraden@icloud.com (P45575RL23)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 497;
+				CURRENT_PROJECT_VERSION = 508;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Notchscape/Preview Content\"";
 				DEVELOPMENT_TEAM = 6H86CTRJCP;
@@ -1843,7 +1847,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = "2.9.19";
+				MARKETING_VERSION = "2.9.20";
 				PRODUCT_BUNDLE_IDENTIFIER = theboringteam.boringnotch;
 				PRODUCT_MODULE_NAME = Notchscape;
 				PRODUCT_NAME = Notchscape;

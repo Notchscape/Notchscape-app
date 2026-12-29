@@ -23,6 +23,7 @@ struct SBPresentationSettings: View {
             Picker("Mode", selection: $mode) {
                 ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
             }
+            .accessibilityHint("Choose how to share a Mac window or extend a display to Windows.")
             if mode == .universal {
                 Text("Share your mouse and keyboard using the display arrangement below.")
                     .foregroundStyle(.secondary)
@@ -49,6 +50,7 @@ struct SBPresentationSettings: View {
                     Text("60 fps").tag(60)
                 }
                 GlassSettingsSlider(value: $quality, in: 0.4...0.85, step: 0.05) { Text("Video quality") }
+                    .accessibilityHint("Higher quality uses more network bandwidth.")
                 Toggle("Allow Windows mouse and keyboard input", isOn: $allowInput)
                 Button(mode == .handoff ? "Share Window" : "Extend to Monitor") { beginSharing() }
                     .notchGlassButton(prominent: true)
@@ -72,11 +74,12 @@ struct SBPresentationSettings: View {
                     Text(item.fps > 0 ? "\(item.status) · \(item.fps) fps · \(item.kilobitsPerSecond) kbps" : item.status)
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Stop Sharing", role: .destructive) { presentation.stop(item.id) }
+                        .buttonStyle(.bordered)
                 }
             }
             ForEach(presentation.visibleIncoming) { offer in
                 VStack(alignment: .leading, spacing: 6) {
-                    Label(offer.displayCount > 1 ? "Windows Displays" : offer.name, systemImage: "arrow.down.right.tv")
+                    Label(offer.displayCount > 1 ? "Windows Displays" : offer.name, systemImage: "display.and.arrow.down")
                     HStack {
                         Button(offer.desktop ? (offer.displayCount > 1 ? "Open Both Displays" : "Open Full Screen") : "Open Windows Window") {
                             presentation.accept(offer)
@@ -91,7 +94,11 @@ struct SBPresentationSettings: View {
             }
         } header: {
             Text("Sharing & Displays")
+        } footer: {
+            Text("Window and display sharing requires an active Windows connection and support from the companion app. Review the destination before enabling remote input.")
         }
+        .animation(NotchscapeMotion.selection, value: mode)
+        .respectsNotchscapeMotionPreference()
     }
 
     private func beginSharing() {

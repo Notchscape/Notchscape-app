@@ -138,7 +138,7 @@ struct NotchscapeHeader: View {
                     // Only the controls move down. The physical housing is
                     // measured independently and remains flush with the screen.
                     .offset(x: CGFloat(physicalNotch?.centerOffset ?? 0),
-                            y: CGFloat(physicalNotch?.expandedHeaderTopOffset ?? 0))
+                            y: physicalNotch?.coverOffset(clearance: vm.headerClearance) ?? 0)
                     .frame(width: vm.closedNotchSize.width, height: headerRowHeight, alignment: .top)
                     .overlay(alignment: .leading) {
                         if showsMenuBarArrow {

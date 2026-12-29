@@ -319,7 +319,7 @@ struct HomeAssistantSettingsView:View {
             switch self {
             case .local:
                 ["Connect your Mac to the same network as Home Assistant.",
-                 "Open your Home Assistant address in a browser first, then copy the base URL. Use the port shown there."]
+                 "Open Home Assistant in a browser. Copy the server address, including the port, into Preferred address below."]
             case .cloud:
                 ["In Home Assistant, open Settings → Home Assistant Link (or Cloud) and sign in to Nabu Casa there.",
                  "Turn on Remote access and copy the Remote address into a backup address below."]
@@ -345,6 +345,7 @@ struct HomeAssistantSettingsView:View {
     @ObservedObject private var model = NotchHomeAssistant.shared
     @Default(.showHomeAssistantTab) private var showTab
     @State private var connection: Connection = .local
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var profileURL: URL? {
         guard let server = NotchHomeAssistant.validServer(model.server) else { return nil }
@@ -357,16 +358,25 @@ struct HomeAssistantSettingsView:View {
                 Toggle("Show Home Assistant in the notch", isOn: $showTab)
             }
 
-            Section("Connection setup") {
+            Section("Connection Setup") {
                 LabeledContent("Connect using") {
                     GlassSegments(title: "Connect using", selection: $connection,
                                   options: Connection.allCases) { $0.rawValue }
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
+                        .frame(maxWidth: 340)
                 }
                 ForEach(Array(connection.steps.enumerated()), id: \.offset) { index, step in
-                    LabeledContent("Step \(index + 1)") {
-                        Text(step).multilineTextAlignment(.leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("Step \(index + 1)")
+                            .font(.body.weight(.medium))
+                            .monospacedDigit()
+                            .fixedSize()
+                        Text(step)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .accessibilityElement(children: .combine)
                 }
                 Link(connection.guide.title, destination: connection.guide.url)
                 if connection == .tailscale {
@@ -406,12 +416,13 @@ struct HomeAssistantSettingsView:View {
             }
             .disabled(model.busy)
 
-            Section("Home Assistant account") {
+            Section("Home Assistant Account") {
                 if let profileURL {
                     Link("Open Home Assistant Profile", destination: profileURL)
                 }
                 Text("Sign in on your Home Assistant server. Under Profile → Security → Long-lived access tokens, create a token named Notchscape and paste it here. Your Mac stores the token in Keychain.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 SecureField("Long-lived access token", text: $model.token)
                     .disabled(model.busy)
                 HStack {
@@ -441,6 +452,8 @@ struct HomeAssistantSettingsView:View {
             }
         }
         .formStyle(.grouped)
+        .animation(reduceMotion ? nil : NotchscapeMotion.selection, value: connection)
+        .respectsNotchscapeMotionPreference()
         .onAppear {
             let host = URL(string: model.server)?.host?.lowercased() ?? ""
             if host.hasSuffix(".nabu.casa") { connection = .cloud }
@@ -463,13 +476,23 @@ final class HomeAssistantWindowController {
 
 struct HomeAssistantNotchView: View {
     @ObservedObject private var model = NotchHomeAssistant.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Label("Home Assistant", systemImage: "house.and.flag.fill").font(.headline)
+                if model.configured {
+                    Text(model.status)
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        .help(model.status)
+                        .accessibilityLabel("Home Assistant status: \(model.status)")
+                }
                 Spacer()
                 if model.configured {
+                    if model.busy {
+                        ProgressView().controlSize(.small).accessibilityLabel("Home Assistant is updating")
+                    }
                     Button {
                         HomeAssistantWindowController.shared.show()
                     } label: {
@@ -498,11 +521,12 @@ struct HomeAssistantNotchView: View {
                 .accessibilityLabel("Home Assistant settings")
             }
             .padding(.horizontal, 10)
-            Text(model.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                .padding(.horizontal, 10)
             if model.configured {
-                HomeAssistantDashboardView(model: model)
+                HomeAssistantDashboardView(model: model, compact: true)
             } else {
+                Text(model.status).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    .accessibilityLabel("Home Assistant status: \(model.status)")
+                    .padding(.horizontal, 10)
                 Button("Set Up") {
                     SettingsWindowController.shared.showWindow(section: "HomeAssistant")
                 }
@@ -512,6 +536,10 @@ struct HomeAssistantNotchView: View {
         }
         .padding(3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .animation(reduceMotion ? nil : NotchscapeMotion.feedback, value: model.configured)
+        .respectsNotchscapeMotionPreference()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Home Assistant notch")
         .task { await model.refresh(quiet: true) }
     }
 }

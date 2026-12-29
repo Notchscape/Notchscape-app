@@ -61,7 +61,7 @@ struct FaceUnlockSettingsView: View {
                 availableContent
             } else {
                 ContentUnavailableView("Face Unlock is unavailable", systemImage: "lock.shield",
-                    description: Text("This release does not include the protected Face Unlock companion. Your saved local settings are preserved."))
+                    description: Text("This build does not include the protected Face Unlock helper. Face Unlock requires a build with a valid helper signing profile. Your saved local settings are kept."))
             }
         }
         .frame(minWidth: embedded ? 0 : 460, minHeight: embedded ? 0 : 500)
@@ -368,11 +368,14 @@ private final class FaceScanNotchPanel: NSPanel {
         guard let screen else { manager.cancelCapture(); return }
         let bounds = screen.visibleFrame
         let notchHeight = getClosedNotchSize(screenUUID: screen.displayUUID).height
-        let top = min(bounds.maxY, screen.frame.maxY - max(screen.safeAreaInsets.top, notchHeight))
+        let gap = NSScreenDisplayGeometryAdapter.snapshot(for: screen)?.reportedTopGap
+        let top = gap.map { screen.frame.maxY - $0.height }
+            ?? min(bounds.maxY, screen.frame.maxY - notchHeight)
+        let center = screen.frame.midX + (gap?.centerOffset ?? 0)
         let width = min(460, bounds.width - 16)
         let height = min(515, top - bounds.minY - 8)
         guard width > 0, height > 0 else { manager.cancelCapture(); return }
-        let x = max(bounds.minX, min(screen.frame.midX - width / 2, bounds.maxX - width))
+        let x = max(bounds.minX, min(center - width / 2, bounds.maxX - width))
         source = window
         title = "Face Scan"
         isOpaque = false
@@ -384,7 +387,8 @@ private final class FaceScanNotchPanel: NSPanel {
         level = .floating
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         setFrame(NSRect(x: x, y: top - height, width: width, height: height), display: false)
-        contentView = NSHostingView(rootView: FaceScanSessionPanel(manager: manager)
+        contentView = NSHostingView(rootView: FaceScanSessionPanel(manager: manager, attachmentWidth: gap?.width ?? 185,
+                                                        hasPhysicalNotch: gap != nil)
             .frame(width: width, height: height))
         orderFrontRegardless()
     }
@@ -399,8 +403,16 @@ private final class FaceScanNotchPanel: NSPanel {
 
 private struct FaceScanSessionPanel: View {
     @ObservedObject var manager: FaceUnlockManager
+    let attachmentWidth: CGFloat
+    let hasPhysicalNotch: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var performance = AppPerformanceManager.shared
     @State private var revealed = false
+
+    private var panelShape: NotchShape {
+        NotchShape(topCornerRadius: hasPhysicalNotch ? 10 : 0, bottomCornerRadius: 26,
+                   detached: hasPhysicalNotch ? 0 : 1)
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -413,11 +425,20 @@ private struct FaceScanSessionPanel: View {
                 .keyboardShortcut(.cancelAction).buttonStyle(.bordered)
         }
         .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
-        .opacity(revealed ? 1 : 0)
-        .scaleEffect(revealed ? 1 : 0.88, anchor: .top)
+        .background(.black, in: panelShape)
+        .environment(\.colorScheme, .dark)
+        .mask(alignment: .top) {
+            GeometryReader { geometry in
+                panelShape
+                    .frame(width: revealed ? geometry.size.width : min(geometry.size.width, attachmentWidth),
+                           height: revealed ? geometry.size.height : min(geometry.size.height, 36))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
         .onAppear {
-            withAnimation(reduceMotion ? nil : NotchscapeMotion.surface(open: true)) { revealed = true }
+            withAnimation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.surface(open: true)) {
+                revealed = true
+            }
         }
     }
 }
@@ -431,6 +452,11 @@ struct FaceScanCameraCard: View {
     var step: Int? = nil
     var holdProgress: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var performance = AppPerformanceManager.shared
+    private var directionCue: FaceScanPreviewPolicy.DirectionCue? {
+        FaceScanPreviewPolicy.directionCue(step: step, hasPreview: hasPreview, progress: progress,
+                                          holdProgress: holdProgress, guidanceSymbol: symbol)
+    }
     private var completed: Double {
         guard let step else { return FaceScanPreviewPolicy.progress(progress) }
         if progress == 1 { return 1 }
@@ -457,32 +483,43 @@ struct FaceScanCameraCard: View {
             } else {
                 Text("Face Scan").font(.title2.weight(.semibold))
             }
-            ZStack {
-                Color.black
-                if let source, source.isValid {
-                    FaceCameraPreviewView(source: source).accessibilityHidden(true)
-                } else if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                        .frame(width: 416, height: 300).scaleEffect(x: -1, y: 1)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "person.crop.circle")
-                        .font(.system(size: 72, weight: .ultraLight))
-                        .foregroundStyle(.white.opacity(0.5)).accessibilityHidden(true)
+            GeometryReader { geometry in
+                let guide = CGSize(width: min(216, geometry.size.width * 0.61), height: 258)
+                ZStack {
+                    Color.black
+                    if let source, source.isValid {
+                        FaceCameraPreviewView(source: source)
+                            .accessibilityHidden(true)
+                    } else if let image {
+                        Image(decorative: image, scale: 1).resizable().scaledToFill()
+                            .scaleEffect(x: -1, y: 1)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 64, weight: .light))
+                            .foregroundStyle(.white.opacity(0.72))
+                            .accessibilityHidden(true)
+                    }
+                    FaceScanSurroundMask(guide: guide)
+                        .fill(.black.opacity(0.45), style: FillStyle(eoFill: true))
+                    FaceScanProgressTicks(progress: completed)
+                        .frame(width: guide.width + 24, height: guide.height + 24)
+                    if let directionCue {
+                        FaceScanDirectionArrows(cue: directionCue)
+                            .frame(width: guide.width - 24)
+                            .transition(.opacity)
+                    }
                 }
-                FaceScanSurroundMask().fill(.black.opacity(0.42), style: FillStyle(eoFill: true))
-                Ellipse().strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
-                    .frame(width: 216, height: 264)
-                FaceScanProgressRing(progress: completed)
-                    .stroke(Color.effectiveAccent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .frame(width: 216, height: 264)
-                    .animation(reduceMotion ? nil : NotchscapeMotion.feedback, value: completed)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+                .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.feedback,
+                           value: directionCue)
             }
             .frame(maxWidth: 416).frame(height: 300)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(.rect(cornerRadius: 22))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Face scan camera guide")
-            .accessibilityValue(hasPreview ? "Camera ready" : "Preparing camera")
+            .accessibilityValue(hasPreview ? "Camera ready, \(Int((completed * 100).rounded(.down))) percent complete" : "Preparing camera")
             if step != nil {
                 Text("Keep your face inside the oval.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -502,25 +539,75 @@ struct FaceScanCameraCard: View {
     }
 }
 
-private struct FaceScanProgressRing: Shape {
-    var progress: Double
-    var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
+private struct FaceScanDirectionArrows: View {
+    let cue: FaceScanPreviewPolicy.DirectionCue
+
+    var body: some View {
+        HStack {
+            arrow(cue == .turnEitherSide ? "chevron.left" : "chevron.right")
+            Spacer(minLength: 0)
+            arrow(cue == .turnEitherSide ? "chevron.right" : "chevron.left")
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
-    func path(in rect: CGRect) -> Path {
-        var arc = Path()
-        arc.addRelativeArc(center: .zero, radius: 1, startAngle: .degrees(-90),
-                           delta: .degrees(360 * FaceScanPreviewPolicy.progress(progress)))
-        return arc.applying(CGAffineTransform(a: rect.width / 2, b: 0, c: 0,
-            d: rect.height / 2, tx: rect.midX, ty: rect.midY))
+
+    private func arrow(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .notchGlassSurface(in: Circle(), tint: .black, interactive: false,
+                               tintStrength: 0.42, opaqueFill: Color(white: 0.16))
+    }
+}
+
+private struct FaceScanProgressTicks: View {
+    let progress: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ObservedObject private var performance = AppPerformanceManager.shared
+
+    var body: some View {
+        let count = FaceScanPreviewPolicy.tickCount
+        let completed = FaceScanPreviewPolicy.completedTicks(progress)
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let radius = CGSize(width: max(0, center.x - 2), height: max(0, center.y - 2))
+            for index in 0..<count {
+                let angle = Double(index) * 2 * .pi / Double(count) - .pi / 2
+                let outer = CGPoint(x: center.x + radius.width * cos(angle),
+                                    y: center.y + radius.height * sin(angle))
+                let inset: CGFloat = index < completed ? 10 : 7
+                let inner = CGPoint(x: center.x + max(0, radius.width - inset) * cos(angle),
+                                    y: center.y + max(0, radius.height - inset) * sin(angle))
+                let tick = Path { path in
+                    path.move(to: outer)
+                    path.addLine(to: inner)
+                }
+                let color = index < completed ? Color.effectiveAccent
+                    : Color.white.opacity(contrast == .increased ? 0.85 : 0.48)
+                context.stroke(tick, with: .color(.black.opacity(0.7)),
+                               style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                context.stroke(tick, with: .color(color),
+                               style: StrokeStyle(lineWidth: index < completed ? 2.5 : 2, lineCap: .round))
+            }
+        }
+        .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.feedback,
+                   value: completed)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
 private struct FaceScanSurroundMask: Shape {
+    let guide: CGSize
+
     func path(in rect: CGRect) -> Path {
         var path = Path(rect)
-        path.addEllipse(in: CGRect(x: rect.midX - 108, y: rect.midY - 132, width: 216, height: 264))
+        path.addEllipse(in: CGRect(x: rect.midX - guide.width / 2, y: rect.midY - guide.height / 2,
+                                   width: guide.width, height: guide.height))
         return path
     }
 }

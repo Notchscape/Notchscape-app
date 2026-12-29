@@ -36,12 +36,15 @@ struct PrivateFilesView: View {
                     GlassSegments(title: "Action", selection: $operation, options: Operation.allCases) { $0.rawValue }
                 }
                 LabeledContent("Files") {
-                    if let first = sources.first {
-                        Text(sources.count == 1 ? first.lastPathComponent : "\(sources.count) files selected")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let first = sources.first {
+                            Text(sources.count == 1 ? first.lastPathComponent : "\(sources.count) files selected")
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                        }
+                        Button(sources.isEmpty ? "Choose Files…" : "Change…", action: chooseSource)
                     }
-                    Button(sources.isEmpty ? "Choose Files…" : "Change…", action: chooseSource)
                 }
                 SecureField("Passphrase", text: $passphrase)
                     .textContentType(operation == .encrypt ? .newPassword : .password)
@@ -51,6 +54,9 @@ struct PrivateFilesView: View {
                 }
                 Button("\(operation.rawValue) and Save…", action: chooseDestination)
                     .buttonStyle(.borderedProminent)
+                    .accessibilityHint(operation == .encrypt
+                        ? "Creates encrypted copies and keeps the originals."
+                        : "Authenticates the selected files before saving unlocked copies.")
                     .disabled(!canContinue)
             } header: {
                 Label("File Encryption", systemImage: "lock.doc")

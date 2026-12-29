@@ -14,15 +14,22 @@ import Darwin
         let battery = DockWidgetBattery.reading(current: 75, maximum: 100, charging: true, onACPower: true)
         let view = DockWidgetTileView(frame: NSRect(x: 0, y: 0, width: 256, height: 256))
         var checks = 0
-        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua),
+                                   ("contrast-light", .accessibilityHighContrastAqua), ("contrast-dark", .accessibilityHighContrastDarkAqua)] {
             view.appearance = NSAppearance(named: appearance)
             for kind in DockWidgetKind.allCases {
                 view.snapshot = .make(widget: kind, privacy: privacy, now: date, battery: battery)
+                if kind == .battery { precondition(view.accessibilityLabel()?.contains("Charging") == true) }
                 try render(view, to: output.appendingPathComponent("\(kind.rawValue)-\(name).png")); checks += 1
             }
+            let low = DockWidgetBattery.reading(current: 15, maximum: 100, charging: false, onACPower: false)
+            view.snapshot = .make(widget: .battery, privacy: privacy, now: date, battery: low)
+            precondition(view.accessibilityLabel()?.contains("15 percent, Low Battery") == true)
+            try render(view, to: output.appendingPathComponent("low-\(name).png")); checks += 1
             var blocked = privacy; blocked.presenting = true
-            view.snapshot = .make(widget: .clock, privacy: blocked, now: date, battery: battery)
+            view.snapshot = .make(widget: .battery, privacy: blocked, now: date, battery: low)
             precondition(view.snapshot.date == nil && view.snapshot.battery == nil)
+            precondition(view.accessibilityLabel() == "Notchscape Dock widget paused")
             try render(view, to: output.appendingPathComponent("paused-\(name).png")); checks += 1
         }
         for index in 0..<300 {
@@ -33,7 +40,7 @@ import Darwin
             precondition(rep.pixelsWide == 256 && rep.pixelsHigh == 256)
             checks += 1
         }
-        print("PASS \(checks) native Dock tile render checks;8PNGfixtures,300snapshotdraws,inertdata,no host/Dock/owner launch or private access")
+        print("PASS \(checks) native Dock tile render checks, 20 PNG fixtures and 300 snapshot draws with inert data")
     }
 
     @MainActor static func render(_ view: NSView, to destination: URL) throws {

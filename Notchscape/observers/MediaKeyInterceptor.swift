@@ -6,6 +6,7 @@
 
 import Foundation
 import AppKit
+import Combine
 import ApplicationServices
 import Defaults
 import AVFoundation
@@ -334,4 +335,80 @@ final class MediaKeyInterceptor {
         guard let url = URL(string: urlString) else { return }
         NSWorkspace.shared.open(url)
     }
+}
+
+
+/// A short, opt-in preview. The child process owns recovery even if the app quits unexpectedly.
+@MainActor
+final class SystemHUDSuppressionPreview: ObservableObject {
+    static let shared = SystemHUDSuppressionPreview()
+
+    @Published private(set) var active = false
+    private var process: Process?
+
+    func start() {
+        guard process == nil, Defaults[.hudReplacement], WorkspaceAccess.unlocked else { return }
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        child.arguments = ["-c", Self.trialScript]
+        child.standardOutput = FileHandle.nullDevice
+        child.standardError = FileHandle.nullDevice
+        child.terminationHandler = { _ in
+            Task { @MainActor in
+                Self.shared.process = nil
+                Self.shared.active = false
+            }
+        }
+        do {
+            try child.run()
+            process = child
+            active = true
+        } catch {
+            NSLog("Could not start system HUD preview: %@", error.localizedDescription)
+        }
+    }
+
+    func stop() {
+        if let process, process.isRunning { process.terminate() }
+    }
+
+    private static let trialScript = #"""
+    owner=$(/usr/bin/id -u)
+    osd_pid=
+    menu_pid=
+    delay_pid=
+    matches() {
+        [ "$(/bin/ps -p "$1" -o uid= -o comm= | /usr/bin/sed 's/^ *//')" = "$owner /System/Library/CoreServices/$2.app/Contents/MacOS/$2" ]
+    }
+    restore() {
+        if [ -n "$delay_pid" ]; then kill "$delay_pid" 2>/dev/null; fi
+        if [ -n "$menu_pid" ] && matches "$menu_pid" MenuBarAgent; then kill -CONT "$menu_pid"; fi
+        if [ -n "$osd_pid" ] && matches "$osd_pid" OSDUIHelper; then kill -CONT "$osd_pid"; fi
+    }
+    trap restore EXIT
+    trap 'exit 0' TERM INT HUP
+    find_helper() {
+        /usr/bin/pgrep -u "$owner" -x "$1" | /usr/bin/head -n 1
+    }
+    if [ -z "$(find_helper OSDUIHelper)" ]; then
+        /bin/launchctl kickstart "gui/$owner/com.apple.OSDUIHelper"
+        for unused in 1 2 3 4 5; do
+            [ -n "$(find_helper OSDUIHelper)" ] && break
+            /bin/sleep 0.1
+        done
+    fi
+    for name in OSDUIHelper MenuBarAgent; do
+        pid=$(find_helper "$name")
+        [ -n "$pid" ] && matches "$pid" "$name" || continue
+        case "$(/bin/ps -p "$pid" -o state=)" in *T*) continue ;; esac
+        if [ "$name" = OSDUIHelper ]; then osd_pid=$pid; else menu_pid=$pid; fi
+        if ! kill -STOP "$pid"; then
+            if [ "$name" = OSDUIHelper ]; then osd_pid=; else menu_pid=; fi
+        fi
+    done
+    [ -n "$menu_pid$osd_pid" ] || exit 1
+    /bin/sleep 120 &
+    delay_pid=$!
+    wait "$delay_pid"
+    """#
 }

@@ -26,7 +26,7 @@ enum WorkspaceActions {
             .init(id: "tools", title: "Open Tools", symbol: "square.grid.2x2", keywords: "clipboard notes devices utilities") { NotchToolsWindowController.shared.show(.utilities) },
             .init(id: "workspace", title: "Open Workspace Tools", symbol: "command", keywords: "calculator snippets quicklinks stopwatch focus keep awake") { WorkspaceToolsWindowController.shared.show() },
             .init(id: "shelf", title: "Open Shelf Window", symbol: "tray", keywords: "files links drag drop") { ShelfWindowController.shared.show() },
-            .init(id: "ai-usage", title: "Open AI Usage", symbol: "chart.donut", keywords: "codex claude limits quota reset") { AgentUsageWindowController.shared.show() },
+            .init(id: "ai-usage", title: "Open AI Usage", symbol: "chart.pie", keywords: "codex claude limits quota reset") { AgentUsageWindowController.shared.show() },
             .init(id: "wallpapers", title: "Open Wallpaper Library", symbol: "photo", keywords: "background themes space") { NotchWallpaperWindowController.shared.show() },
             .init(id: "scratchpad", title: "Open Pinned Scratchpad", symbol: "pin", keywords: "notes floating window") { PinnedScratchpadController.shared.show() },
             .init(id: "capture", title: "Open Capture Studio", symbol: "viewfinder", keywords: "markup redact crop library record trim video audio gif") { CaptureStudioController.shared.show() },

@@ -38,17 +38,19 @@ struct DesktopSnowSettings: View {
                 Label(followsForecast || !season.isSnow ? "Show desktop weather" : "Let it snow",
                       systemImage: followsForecast || !season.isSnow ? "cloud.sun" : "snowflake")
             }
-            Toggle("Follow local weather", isOn: $followsForecast)
-            if followsForecast {
-                Text("Uses the location in Weather settings. Rain and snow appear when reported, and effects pause in dry weather.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
+            Toggle(isOn: $followsForecast) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Follow local weather").font(.body)
+                    if followsForecast {
+                        Text("Uses your Weather location. Effects pause when there’s no rain or snow.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if !followsForecast {
                 Picker("Season", selection: Binding(get: { seasonID }, set: selectSeason)) {
                     ForEach(DesktopSnowSeason.allCases) { choice in Text(choice.title).tag(choice.rawValue) }
                 }
-            }
-            if let description = season.snowDescription {
-                Text(description).font(.caption).foregroundStyle(.secondary)
             }
             if season == .holidayNight {
                 Picker("Christmas lights", selection: $christmasLights) {
@@ -61,10 +63,15 @@ struct DesktopSnowSettings: View {
                         .frame(height: 22)
                 }
             }
-            HStack {
-                Button("Preview…") { showsPreview = true }.notchGlassButton()
-                Spacer()
-                Button("Arrange scenery…") { showsSceneEditor = true }.notchGlassButton()
+            VStack(alignment: .leading, spacing: 8) {
+                if !followsForecast, let description = season.snowDescription {
+                    Text(description).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Button("Preview…", systemImage: "eye") { showsPreview = true }.notchGlassButton()
+                    Button("Arrange Scenery…", systemImage: "square.on.square.dashed") { showsSceneEditor = true }.notchGlassButton()
+                }
             }
             wallpaperControls
 
@@ -324,7 +331,8 @@ private struct DesktopSnowPileEditor: View {
             }
         }
         .padding(20)
-        .frame(width: 530, height: 550)
+        .frame(minWidth: 408, idealWidth: 530, maxWidth: 640,
+               minHeight: 438, idealHeight: 550, maxHeight: 680)
     }
 
     private var preview: some View {
@@ -353,19 +361,25 @@ private struct DesktopSnowPileEditor: View {
                 if layout.placed {
                     ForEach(layout.mounds.indices, id: \.self) { index in
                         let mound = layout.mounds[index]
-                        Image(systemName: "circle.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(index == selected ? Color.accentColor : .white, .black.opacity(0.68))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                            .onTapGesture { selected = index }
-                            .gesture(DragGesture(coordinateSpace: .named("pilePreview")).onChanged { value in
+                        Button {
+                            selected = index
+                        } label: {
+                            Image(systemName: "circle.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(index == selected ? Color.accentColor : .white, .black.opacity(0.68))
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                            .buttonStyle(NotchPressFeedback())
+                            .simultaneousGesture(DragGesture(coordinateSpace: .named("pilePreview")).onChanged { value in
                                 guard layout.mounds.indices.contains(index) else { return }
                                 selected = index
                                 layout.mounds[index].center = min(1, max(0, (value.location.x - inset) / width))
                                 layout.mounds[index].height = min(availableHeight, max(0, baseline - value.location.y - layout.baseDepth))
                             })
-                            .accessibilityHidden(true)
+                            .accessibilityLabel("Snow pile \(index + 1)")
+                            .accessibilityValue("Position \(Int(mound.center * 100)) percent")
+                            .accessibilityAddTraits(index == selected ? [.isSelected] : [])
                             .position(x: inset + mound.center * width,
                                       y: baseline - layout.baseDepth - min(mound.height, availableHeight))
                     }
@@ -432,7 +446,7 @@ private struct DesktopSnowPileEditor: View {
     }
 }
 
-private struct DesktopSnowSeasonPreview: View {
+struct DesktopSnowSeasonPreview: View {
     let season: DesktopSnowSeason
     let amount: Double
     let speed: Double
@@ -440,6 +454,7 @@ private struct DesktopSnowSeasonPreview: View {
     let showsSnowman: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var performance = AppPerformanceManager.shared
     @State private var start = Date()
 
     var body: some View {
@@ -449,9 +464,10 @@ private struct DesktopSnowSeasonPreview: View {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { timeline in
+            let paused = reduceMotion || performance.suppressAnimations
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: paused)) { timeline in
                 Canvas { context, size in
-                    let elapsed = reduceMotion ? 0 : timeline.date.timeIntervalSince(start)
+                    let elapsed = paused ? 0 : timeline.date.timeIntervalSince(start)
                     let count = Int(12 + 44 * DesktopSnowPolicy.clamp(amount, 0...1, fallback: 0.5))
                     for index in 0..<count {
                         let phase = Double(index)
@@ -474,10 +490,11 @@ private struct DesktopSnowSeasonPreview: View {
             }
             .clipShape(.rect(cornerRadius: 14))
             .accessibilityLabel("Preview of \(season.title)")
-            Text("Preview the weather here before turning it on for your desktop.").foregroundStyle(.secondary)
+            Text("This preview won’t change your desktop.").font(.callout).foregroundStyle(.secondary)
         }
         .padding(20)
-        .frame(width: 450, height: 290)
+        .frame(minWidth: 360, idealWidth: 450, maxWidth: 560,
+               minHeight: 260, idealHeight: 290, maxHeight: 410)
     }
 
     private func positiveRemainder(_ value: Double, _ divisor: Double) -> Double {

@@ -12,39 +12,63 @@ struct FeatureCatalogueView: View {
     @ObservedObject private var modes = WorkspaceModeManager.shared
     var body: some View {
         Form {
-            Section("Tools on Demand") {
-                LabeledContent("Workspace Tools", value: "Calculator, snippets, Quicklinks, clocks, event countdown")
-                LabeledContent("File Encryption", value: "Encrypt or decrypt a copy with a passphrase")
-                Button("Capture Studio…") { CaptureStudioController.shared.show() }
-                Text("Image markup, explicit capture library indexing, silent screen recording, trim and media/GIF conversion. Closing Capture Studio stops recording and clears its private image/search cache.").font(.caption).foregroundStyle(.secondary)
-                Button("Windows & Workspaces…") { WindowToolsController.shared.show() }
-                Text("App switching works without extra access. Window positioning needs Accessibility. Single-window previews additionally require Screen Recording and occur only when requested.").font(.caption).foregroundStyle(.secondary)
-                Text("No module starts screen/microphone recording just because its page is enabled.").font(.caption).foregroundStyle(.secondary)
+            Section {
+                LabeledContent("Workspace Tools", value: "Calculator, snippets, Quicklinks, clocks and events")
+                LabeledContent("File Encryption", value: "Protect a copy with a passphrase")
+                VStack(alignment: .leading, spacing: 5) {
+                    Button("Capture Studio…") { CaptureStudioController.shared.show() }
+                    Text("Mark up images, search selected captures, record silent video, trim clips and convert files. Closing the studio stops recording and clears its search cache.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Button("Windows & Workspaces…") { WindowToolsController.shared.show() }
+                    Text("Switch apps without extra permissions. Moving windows requires Accessibility. Window previews use Screen Recording only when requested.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Tools on Demand")
+            } footer: {
+                Text("Turning on a tool never starts a screen or microphone recording.")
             }
-            Section("Background Modules") {
-                Toggle("Clipboard history", isOn: $clipboard)
-                Text("Off stops clipboard polling. Existing encrypted history remains until explicitly cleared. Lock and Presentation pause collection independently.").font(.caption).foregroundStyle(.secondary)
-                Toggle("Quick Notes", isOn: $notes)
-                Text("Off closes the pinned scratchpad and prevents editing; encrypted notes are preserved.").font(.caption).foregroundStyle(.secondary)
-                Toggle("Bluetooth and audio controls", isOn: $devices)
-                Text("Off stops device polling and notification observers. Optional low-battery alerts poll every two minutes while enabled; visible Devices refreshes every 30 seconds. Preferred audio routing uses hot-plug events.").font(.caption).foregroundStyle(.secondary)
-                Toggle("Text and QR recognition", isOn: $textCapture)
-                Text("On-demand only. Off invalidates pending recognition results. No OCR screen-watching loop.").font(.caption).foregroundStyle(.secondary)
-                Toggle("Download watching", isOn: $downloads)
-                Text("Filesystem events while idle, bounded two-second progress checks while a download is active. Off/lock/Presentation releases folder observers and scoped access.").font(.caption).foregroundStyle(.secondary)
-                Toggle("System tab", isOn: $system)
-                Text("CPU, memory, network, and disk sampling runs only while the System view is visible.").font(.caption).foregroundStyle(.secondary)
+            Section("Background Activity") {
+                feature("Clipboard history", enabled: $clipboard,
+                        detail: "Pauses when you lock your Mac or present. Turning it off keeps saved copies until you clear them.")
+                feature("Quick Notes", enabled: $notes,
+                        detail: "Turning this off closes the scratchpad and keeps your encrypted notes.")
+                feature("Bluetooth and audio controls", enabled: $devices,
+                        detail: "Updates open device controls every 30 seconds and checks optional battery alerts every two minutes. Turning this off stops device monitoring.")
+                feature("Text and QR recognition", enabled: $textCapture,
+                        detail: "Runs only when requested. Turning this off cancels pending results.")
+                feature("Download watching", enabled: $downloads,
+                        detail: "Checks active downloads every two seconds. Stops watching folders when disabled, locked or presenting.")
+                feature("System tab", enabled: $system,
+                        detail: "Checks CPU, memory, network and disk usage only while the tab is visible.")
             }
-            Section("Privacy & Lifecycle") {
+            Section("Privacy") {
                 LabeledContent("Current Mode", value: modes.active?.title ?? "None")
-                Text("Private tool windows close when locked or presenting. Keep Awake releases its power assertion on expiry, lock, Travel, Presentation and quit. Stopwatch/focus state is session-only. Capture search text is memory-only. Accounts remain unavailable in this public build.").foregroundStyle(.secondary)
+                Text("Private tools close when you lock your Mac or present. Keep Awake ends when its timer expires, you lock or quit, or you switch to Travel or Presentation mode.")
+                Text("Stopwatch and focus timers last for this session. Capture search text stays in memory.")
+                    .foregroundStyle(.secondary)
                 Button("Tools Settings…") { SettingsWindowController.shared.showWindow(section: "Tools") }
             }
             Section("Finder & Shortcuts") {
-                Text("Finder → Services offers Add to Shelf, image conversion to PNG, JPEG, or HEIC, and Create PDF. macOS may require enabling these in Keyboard → Keyboard Shortcuts → Services after installing the app. All actions operate on the selected files and preserve originals.")
-                Text("Apple Shortcuts: Open Notchscape Commands and Open Notchscape Workspace Tools. Safe notchscape://open/commands, /tools and /settings links only open foreground surfaces; they cannot run commands or start recording.").font(.caption).foregroundStyle(.secondary)
+                Text("In Finder, choose Services to add files to Shelf, convert images to PNG, JPEG or HEIC, or create PDFs. Your original files stay intact.")
+                Text("Enable missing services in System Settings → Keyboard → Keyboard Shortcuts → Services.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Text("In Shortcuts, look for Open Notchscape Commands or Open Notchscape Workspace Tools.")
+                Text("The notchscape://open/commands, /tools and /settings links open the corresponding page. They can’t run commands or start recording.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
+    }
+
+    private func feature(_ title: LocalizedStringKey, enabled: Binding<Bool>, detail: LocalizedStringKey) -> some View {
+        Toggle(isOn: enabled) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body)
+                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
@@ -53,14 +77,13 @@ struct MusicQueueCapabilityView: View {
     var body: some View {
         Form {
             Section("Up Next") {
-                Label("Queue unavailable from this player connection", systemImage: "list.bullet")
-                Text("The existing Apple Music, Spotify and system Now Playing connections do not provide a reliable public Up Next queue. A playlist or last-played list is not substituted for the real queue.").foregroundStyle(.secondary)
+                Label("Up Next is unavailable", systemImage: "list.bullet")
+                Text("Open the current player to see its queue. Apple Music, Spotify and Now Playing don’t share the full queue with Notchscape.").foregroundStyle(.secondary)
                 if let id = music.bundleIdentifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                     Button("Open Current Player") { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
                 }
                 if !music.isPlayerIdle { LabeledContent("Now Playing", value: music.songTitle) }
             }
-            Text("A real queue will require a player-supported integration and its explicit authorization. Notchscape does not scrape your account or ask you to paste an access token.").font(.caption).foregroundStyle(.secondary)
         }.formStyle(.grouped)
     }
 }

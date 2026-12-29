@@ -40,6 +40,32 @@ import Foundation
         for (value, expected) in [(Double.nan, 0.0), (.infinity, 0.0), (-1, 0), (0.5, 0.5), (2, 1)] {
             check(FaceScanPreviewPolicy.progress(value) == expected, "Displayed progress stays finite and bounded")
         }
+        for (fraction, count) in [(0.0, 0), (0.3333333333333333, 16), (0.5, 24),
+                                  (0.999, 47), (1.0, 48), (2.0, 48), (Double.nan, 0)] {
+            check(FaceScanPreviewPolicy.completedTicks(fraction) == count,
+                  "Scan ticks reflect bounded progress without showing completion early")
+        }
+        func cue(_ step: Int, _ symbol: String, hold: Double? = nil,
+                 preview: Bool = true, progress: Double = 0.4) -> FaceScanPreviewPolicy.DirectionCue? {
+            FaceScanPreviewPolicy.directionCue(step: step, hasPreview: preview, progress: progress,
+                                              holdProgress: hold, guidanceSymbol: symbol)
+        }
+        check(cue(2, "arrow.left.and.right") == .turnEitherSide, "Turn arrows stay visible until the pose is detected")
+        check(cue(2, "arrow.left.and.right", hold: 0) == nil, "Arrows hide as soon as the correct pose is held")
+        check(cue(2, "arrow.left.and.right", hold: 0.8) == nil, "Arrows stay hidden during the hold")
+        check(cue(3, "person.crop.square") == .returnToCenter, "Returning to center uses inward arrows")
+        check(cue(2, "arrow.left.and.right", preview: false) == nil, "No arrows before the camera preview")
+        check(cue(3, "person.crop.square", progress: 1) == nil, "No arrows after completion")
+        check(cue(2, "sun.max") == nil && cue(1, "person.crop.square") == nil, "Setup and lighting hints do not show turn arrows")
+        let turn = "arrow.left.and.right"
+        let turnLess = "arrow.down.right.and.arrow.up.left"
+        check([cue(2, turn), cue(2, turn, hold: 0), cue(2, turn, hold: 0.4), cue(2, turn)]
+                == [.turnEitherSide, nil, nil, .turnEitherSide],
+              "Moving out of the right pose brings the same directional cue back")
+        check(cue(2, turnLess) == .returnToCenter,
+              "An over-turn cue points inward instead of asking the user to turn farther")
+        check(cue(3, "person.crop.square", hold: 0) == nil && cue(3, "person.crop.square") == .returnToCenter,
+              "Centering cues follow whether the returning pose is held")
         print("PASS \(checks) camera preview lifecycle checks; no camera or person images")
     }
 }

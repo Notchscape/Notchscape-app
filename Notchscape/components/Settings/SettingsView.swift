@@ -385,28 +385,14 @@ private struct SettingsAccountSidebarLabel: View {
         let name = account.sidebarDisplayName
         let title = name ?? (account.user == nil ? "Sign In" : "Notchscape Account")
         let subtitle = account.user == nil ? "Sync settings across Macs" : "Notchscape Account"
-        let initials = name.flatMap { PersonNameComponentsFormatter().personNameComponents(from: $0) }
-            .map { PersonNameComponentsFormatter.localizedString(from: $0, style: .abbreviated) } ?? ""
-
-        HStack(spacing: 11) {
-            Group {
-                if !initials.isEmpty {
-                    Text(initials)
-                        .font(.system(size: 14, weight: .semibold))
-                } else {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 20, weight: .medium))
-                }
-            }
-            .foregroundStyle(.white)
-            .frame(width: 34, height: 34)
-            .background(accent.gradient, in: Circle())
-            .accessibilityHidden(true)
+        HStack(spacing: 12) {
+            AccountAvatar(name: name, size: 36, accent: accent)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).lineLimit(1)
                 if subtitle != title {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
@@ -439,8 +425,9 @@ private struct SettingsSidebarItem: View {
         self.title = title; self.symbol = symbol; self.color = color; self.breadcrumb = breadcrumb
     }
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
                 .foregroundStyle(Color(nsColor: .contrastingForeground(on: NSColor(color))))
                 .frame(width: 22, height: 22)
                 .background(color, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -452,27 +439,83 @@ private struct SettingsSidebarItem: View {
                 }
             }
         }
-        .frame(minHeight: 26, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
 
-private struct SettingsSubpageButtonStyle: ButtonStyle {
+struct SettingsSubpageButtonStyle: ButtonStyle {
     @State private var isHovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
     @ObservedObject private var performance = AppPerformanceManager.shared
     func makeBody(configuration: Configuration) -> some View {
         let motion = !reduceMotion && !performance.suppressAnimations
+        let highlight = enabled && (isHovered || configuration.isPressed)
+        let strength = configuration.isPressed ? 0.12 : contrast == .increased ? 0.09 : 0.05
         configuration.label
-            .offset(x: configuration.isPressed && motion ? 2 : 0)
-            .frame(minHeight: 44)
-            .padding(.horizontal, 8)
-            .background(Color.primary.opacity(configuration.isPressed ? 0.10 : isHovered ? 0.05 : 0),
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .padding(.horizontal, 4)
+            .background(Color.primary.opacity(highlight ? strength : 0),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .opacity(enabled ? 1 : 0.5)
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
             .animation(motion ? NotchscapeMotion.feedback : nil, value: isHovered)
             .animation(motion ? NotchscapeMotion.feedback : nil, value: configuration.isPressed)
+    }
+}
+
+struct SettingsActionLabel: View {
+    let title: Text
+    let symbol: String
+    var subtitle: Text? = nil
+    var trailingSymbol = "chevron.forward"
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Color.effectiveAccent)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                title.font(.body).fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    subtitle.font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, subtitle == nil ? 0 : 3)
+            Spacer(minLength: 8)
+            Image(systemName: trailingSymbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct SettingsPaneIntro<Icon: View>: View {
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(spacing: 14) {
+            icon().accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.title2.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(subtitle).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -486,24 +529,8 @@ struct SettingsSubpageLink: View {
                 if let onOpen { onOpen() }
                 else { NotificationCenter.default.post(name: .notchSettingsSectionRequested, object: destination.id) }
             } label: {
-                HStack {
-                    Image(systemName: destination.symbol)
-                        .foregroundStyle(Color.effectiveAccent)
-                        .frame(width: 22)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(destination.title)
-                        if let subtitle {
-                            Text(subtitle).font(.callout).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .padding(.vertical, subtitle == nil ? 0 : 3)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                SettingsActionLabel(title: Text(destination.title), symbol: destination.symbol,
+                                    subtitle: subtitle.map { Text($0) })
             }
             .buttonStyle(SettingsSubpageButtonStyle())
             .accessibilityElement(children: .combine)
@@ -525,26 +552,22 @@ struct SystemSettings: View {
             PerformanceSettingsSection()
             Section {
                 Toggle("Show System tab in the notch", isOn: $systemDashboardEnabled)
-                LabeledContent("Sampling", value: "While this tab or a menu bar module is visible")
                 LabeledContent("Refresh rate", value: performance.lowImpact ? "Every 3 seconds" : "Every 1.5 seconds")
+                LabeledContent {
+                    Text("Managed by macOS").foregroundStyle(.secondary)
+                } label: {
+                    Label("Cooling", systemImage: "fan")
+                }
             } header: {
                 Text("System Dashboard")
             } footer: {
-                Text("Shows CPU, memory, storage, and thermal pressure with shortcuts for Activity Monitor, System Settings, display sleep, and Lock Screen.")
+                Text("Check CPU, memory, storage and thermal pressure. You can also open Activity Monitor or System Settings, put the display to sleep or lock your Mac.")
             }
 
-            Section("Fan Control") {
-                Label("Monitoring only", systemImage: "fan")
-                Text("macOS does not provide a safe public fan-control API. This version reports thermal pressure without overriding Apple's cooling controller.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Privacy and efficiency") {
-                Label("No performance data leaves your Mac", systemImage: "lock.shield.fill")
-                Text("The System tab and optional menu bar metrics share one sampler. It stops when neither needs readings, and pauses while locked, asleep or presenting.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section {
+                Label("Performance data stays on this Mac", systemImage: "lock.shield")
+            } footer: {
+                Text("Notchscape checks performance only while the System tab or menu bar metrics are visible. Checks pause during sleep, screen lock and presentations.")
             }
         }
         .navigationTitle("System & Power")
@@ -588,15 +611,15 @@ struct GeneralSettings: View {
                 Section {
                     Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
                     Toggle("Show Dock icon", isOn: $showDockIcon)
+                    LaunchAtLogin.Toggle("Launch at login")
+                } header: {
+                    Text("Startup & Access")
+                } footer: {
                     if !showDockIcon {
                         Text(showMenuBarIcon
                              ? "Open Settings from the notch or menu bar."
                              : "Open Settings from the notch or launch Notchscape from Applications.")
-                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    LaunchAtLogin.Toggle("Launch at login")
-                } header: {
-                    Text("Startup & Access")
                 }
                 Section("Display & Interaction") {
                     SettingsSubpageLink(destinationID: "Notch", subtitle: "Choose a display, notch style, size, and gestures")
@@ -1012,6 +1035,7 @@ struct HUD: View {
     @ObservedObject var coordinator = NotchscapeCoordinator.shared
     @State private var accessibilityAuthorized = false
     @State private var hudInterceptorActive = false
+    @ObservedObject private var suppressionPreview = SystemHUDSuppressionPreview.shared
     
     var body: some View {
         Form {
@@ -1071,6 +1095,15 @@ struct HUD: View {
                 }
 
                 if accessibilityAuthorized {
+                    if hudReplacement {
+                        Button(suppressionPreview.active ? "Stop HUD Suppression Preview" : "Try HUD Suppression for 2 Minutes") {
+                            if suppressionPreview.active { suppressionPreview.stop() }
+                            else { suppressionPreview.start() }
+                        }
+                        Text("Temporarily pauses the macOS volume and brightness displays. Apple’s AirPods connection banner is separate.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Label(
                         hudInterceptorActive ? "HUD interceptor is active" :
                             (hudReplacement ? "HUD is enabled but its interceptor is not running" : "Turn on Replace system HUD to start the interceptor"),
@@ -1183,12 +1216,13 @@ struct HUD: View {
                 }
             }
         }
-        .onChange(of: hudReplacement) { enabled in
+        .onChange(of: hudReplacement) { _, enabled in
             if enabled {
                 Task {
                     hudInterceptorActive = await MediaKeyInterceptor.shared.start()
                 }
             } else {
+                suppressionPreview.stop()
                 MediaKeyInterceptor.shared.stop()
                 hudInterceptorActive = false
             }
@@ -1214,15 +1248,16 @@ struct Media: View {
             Section {
                 SettingsSubpageLink(destinationID: "MediaAppearance")
             }
-            Section("Home player") {
+            Section {
                 Toggle("Focus Home on music while playing", isOn: Binding(
                     get: { focusedHomeMusic ?? (appTheme == .glass) },
                     set: { focusedHomeMusic = $0 }
                 ))
                 .toggleStyle(CompactSwitchToggleStyle())
-                Text("Shows Now Playing and battery on Home. Works with any theme and returns to your regular layout when playback pauses or stops.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Home Player")
+            } footer: {
+                Text("Show Now Playing and the battery with any theme. Pause or stop playback to return to your usual Home layout.")
             }
             Section {
                 Picker("Music Source", selection: $mediaController) {
@@ -1239,24 +1274,11 @@ struct Media: View {
             } header: {
                 Text("Media Source")
             } footer: {
-                if MusicManager.shared.isNowPlayingDeprecated {
-                    HStack {
-                        Text("YouTube Music requires this third-party app to be installed: ")
-                            .foregroundStyle(.secondary)
-                            .font(.caption)
-                        Link(
-                            "https://github.com/pear-devs/pear-desktop",
-                            destination: URL(string: "https://github.com/pear-devs/pear-desktop")!
-                        )
-                        .font(.caption)
-                        .foregroundColor(.blue)  // Ensures it's visibly a link
-                    }
-                } else {
-                    Text(
-                        "'Now Playing' was the only option on previous versions and works with all media apps."
-                    )
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
+                if mediaController == .youtubeMusic {
+                    Text("YouTube Music requires Pear Desktop with its API plugin enabled.")
+                    Link("Get Pear Desktop", destination: URL(string: "https://github.com/pear-devs/pear-desktop")!)
+                } else if mediaController == .nowPlaying {
+                    Text("Now Playing follows the active media app, including supported browsers.")
                 }
             }
             
@@ -1271,7 +1293,7 @@ struct Media: View {
             } header: {
                 Text("Music in the notch")
             } footer: {
-                Text("Keep music visible overrides the Live Activities switch and activity profiles. Music still hides when stopped, and its own switch above always takes priority. The Home music tile is managed separately in Appearance → Home layout.")
+                Text("Keep music visible during playback even if Live Activities or your profile hides it. To change the Home tile, go to Appearance → Home Layout.")
             }
 
             Section("Playback behavior") {
@@ -1504,6 +1526,7 @@ struct CalendarSettings: View {
 }
 
 struct ActivitySettings: View {
+    @Default(.airPodsActivityEnabled) private var airPodsActivityEnabled
     @Default(.liveActivitiesEnabled) private var liveActivitiesEnabled
     @Default(.activityProfile) private var activityProfile
     @Default(.privacyActivitiesEnabled) private var privacyActivitiesEnabled
@@ -1515,70 +1538,93 @@ struct ActivitySettings: View {
     @ObservedObject private var privacy = PrivacyActivityMonitor.shared
     @ObservedObject private var downloads = DownloadWatcher.shared
 
+    private var profileDescription: String {
+        switch activityProfile {
+        case .everything: "Show all enabled activities."
+        case .focus: "Prioritize timers, calendar alerts, AI agents and privacy indicators."
+        case .minimal: "Show AI agents and privacy indicators."
+        case .entertainment: "Prioritize music, sports scores and downloads."
+        }
+    }
+
     var body: some View {
         Form {
-            Section("Customize Activities") {
-                SettingsSubpageLink(destinationID: "Agents")
-                SettingsSubpageLink(destinationID: "Sports")
-            }
             Section {
                 Toggle("Show Live Activities", isOn: $liveActivitiesEnabled)
-            } footer: {
-                Text("Turn this off to hide AI, sports, calendar, timer, privacy, download, and weather activities from the closed notch. Music can stay visible using its override in Media. HUDs and the expanded notch still work normally.")
-                Button("Music settings…") { SettingsWindowController.shared.showWindow(section: "Media") }
-                    .buttonStyle(.link)
-            }
-
-            Section("Activity Profile") {
-                Picker("Show", selection: $activityProfile) {
+                Picker("Activity profile", selection: $activityProfile) {
                     ForEach(ActivityProfile.allCases) { profile in
                         Text(profile.title).tag(profile)
                     }
                 }
-                Text("Focus hides music and downloads. Entertainment keeps music and downloads. Minimal keeps only AI and privacy indicators. Music’s override in Media takes priority over these profiles.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .disabled(!liveActivitiesEnabled)
+                .accessibilityHint(profileDescription)
+            } footer: {
+                Text(liveActivitiesEnabled ? profileDescription : "The expanded notch and volume and brightness controls still work.")
+                Text("To keep music visible regardless of this setting, turn on Keep music visible in Media.")
+                Button("Music Settings…") { SettingsWindowController.shared.showWindow(section: "Media") }
+                    .buttonStyle(.link)
             }
-            .disabled(!liveActivitiesEnabled)
+
+            Section("Customize Activities") {
+                SettingsSubpageLink(destinationID: "Agents")
+                SettingsSubpageLink(destinationID: "Sports")
+            }
 
             Section("Sources") {
                 Toggle("Microphone and camera indicators", isOn: $privacyActivitiesEnabled)
                 Toggle("Weather warnings", isOn: $weatherAlertsEnabled)
                 Toggle("Timers", isOn: $timerActivitiesEnabled)
+                Toggle("When audio switches to AirPods", isOn: $airPodsActivityEnabled)
                 Toggle("Sports scores", isOn: $sportsActivitiesEnabled)
+                if privacy.microphoneInUse || privacy.cameraInUse {
+                    Label {
+                        Text(privacy.cameraInUse && privacy.microphoneInUse
+                             ? "Camera and microphone active" : privacy.cameraInUse ? "Camera active" : "Microphone active")
+                    } icon: {
+                        Image(systemName: privacy.cameraInUse ? "video.fill" : "mic.fill")
+                            .foregroundStyle(privacy.cameraInUse ? .green : .orange)
+                    }
+                }
+            }
+            .disabled(!liveActivitiesEnabled)
+
+            Section {
                 Toggle("Downloads folder progress", isOn: $enableDownloadListener)
                 DisclosureGroup("Watched Download Folders") {
                     ForEach(downloads.folders) { folder in
-                        HStack { Label(folder.name, systemImage: "folder"); Spacer(); Button("Remove") { downloads.removeFolder(folder.id) } }
+                        LabeledContent {
+                            Button("Remove") { downloads.removeFolder(folder.id) }
+                                .accessibilityLabel("Stop watching \(folder.name)")
+                        } label: {
+                            Label(folder.name, systemImage: "folder").lineLimit(1).truncationMode(.middle)
+                        }
                     }
                     Button("Add Watched Folder…") { downloads.chooseFolder() }.disabled(!enableDownloadListener || downloads.folders.count >= 8)
-                    Text("Downloads plus up to eight chosen folders. Paused when locked or presenting.").font(.caption).foregroundStyle(.secondary)
                 }
-                if let error = downloads.folderError { Text(error).font(.caption).foregroundStyle(.orange) }
-                if privacy.microphoneInUse || privacy.cameraInUse {
-                    Label(
-                        privacy.cameraInUse && privacy.microphoneInUse
-                            ? "Camera and microphone currently active"
-                            : privacy.cameraInUse ? "Camera currently active" : "Microphone currently active",
-                        systemImage: privacy.cameraInUse ? "video.fill" : "mic.fill"
-                    )
-                    .foregroundStyle(privacy.cameraInUse ? .green : .orange)
+                if let error = downloads.folderError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.primary)
                 }
                 ForEach(downloads.downloadFiles) { download in
                     Button { downloads.reveal(download) } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)
+                            Image(systemName: "arrow.down.to.line").foregroundStyle(.tint).accessibilityHidden(true)
                             Text(download.name).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
                             Text(download.formattedSize).monospacedDigit().foregroundStyle(.secondary)
-                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                         }
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Show \(download.name) in Finder")
                     .accessibilityHint("Show in Finder")
                 }
+            } header: {
+                Text("Downloads")
+            } footer: {
+                Text("Watch Downloads and up to eight other folders. Monitoring pauses when your Mac is locked or in Presentation mode.")
             }
             .disabled(!liveActivitiesEnabled)
 
@@ -1599,12 +1645,10 @@ struct ActivitySettings: View {
             }
             .disabled(!liveActivitiesEnabled)
 
-            Section("Controls") {
-                Text("Click sports activities for game details, AI badges for agent details, timers to cancel, downloads to reveal them, and calendar alerts to join meetings.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            DisclosureGroup("Using Live Activities") {
+                Text("Click a score or AI badge for details, a timer to cancel it, a download to show it in Finder, or a calendar alert to open the event or join the meeting.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
-            .disabled(!liveActivitiesEnabled)
         }
         .navigationTitle("Live Activities")
         .accentColor(.effectiveAccent)
@@ -2078,17 +2122,11 @@ struct About: View {
         VStack {
             Form {
                 Section {
-                    HStack(spacing: 14) {
-                        Image(nsImage: NSApplication.shared.applicationIconImage)
-                            .resizable()
+                    SettingsPaneIntro(title: "Notchscape", subtitle: "Your Mac, together.") {
+                        BundleAppIcon()
                             .scaledToFit()
-                            .frame(width: 56, height: 56)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Notchscape").font(.title2.weight(.semibold))
-                            Text("Your Mac, together.").foregroundStyle(.secondary)
-                        }
+                            .frame(width: 52, height: 52)
                     }
-                    .padding(.vertical, 4)
                 }
                 Section {
                     LabeledContent("Version") {
@@ -2837,38 +2875,31 @@ struct Appearance: View {
         Section {
             List {
                 ForEach(customVisualizers, id: \.self) { visualizer in
-                    HStack {
-                        LottieView(
-                            url: visualizer.url, speed: visualizer.speed,
-                            loopMode: .loop
+                    Button {
+                        selectedListVisualizer = selectedListVisualizer == visualizer ? nil : visualizer
+                    } label: {
+                        HStack {
+                            LottieView(url: visualizer.url, speed: visualizer.speed, loopMode: .loop)
+                                .frame(width: 30, height: 30)
+                                .accessibilityHidden(true)
+                            Text(visualizer.name)
+                            Spacer(minLength: 0)
+                            if selectedVisualizer == visualizer {
+                                Text("Active")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 6)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                        .background(
+                            selectedListVisualizer == visualizer ? Color.effectiveAccent.opacity(0.18) : .clear,
+                            in: RoundedRectangle(cornerRadius: 6)
                         )
-                        .frame(width: 30, height: 30, alignment: .center)
-                        Text(visualizer.name)
-                        Spacer(minLength: 0)
-                        if selectedVisualizer == visualizer {
-                            Text("selected")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .foregroundStyle(.secondary)
-                                .padding(.trailing, 8)
-                        }
                     }
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.vertical, 2)
-                    .background(
-                        selectedListVisualizer != nil
-                            ? selectedListVisualizer == visualizer
-                                ? Color.effectiveAccent : Color.clear : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 5)
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if selectedListVisualizer == visualizer {
-                            selectedListVisualizer = nil
-                            return
-                        }
-                        selectedListVisualizer = visualizer
-                    }
+                    .buttonStyle(NotchPressFeedback())
+                    .accessibilityAddTraits(selectedListVisualizer == visualizer ? [.isSelected] : [])
                 }
             }
             .safeAreaPadding(
@@ -2887,6 +2918,8 @@ struct Appearance: View {
                             .foregroundStyle(.secondary)
                             .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Add visualizer")
+                    .help("Add visualizer")
                     Divider()
                     Button {
                         guard let visualizer = selectedListVisualizer,
@@ -2901,6 +2934,9 @@ struct Appearance: View {
                             .foregroundStyle(.secondary)
                             .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Remove selected visualizer")
+                    .help("Remove selected visualizer")
+                    .disabled(selectedListVisualizer == nil)
                 }
             }
             .controlSize(.small)

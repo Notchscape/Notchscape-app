@@ -28,10 +28,18 @@ final class DockWidgetTileView: NSView {
         let shape = NSBezierPath(roundedRect: NSRect(x: 7, y: 7, width: 114, height: 114), xRadius: 26, yRadius: 26)
         let background = dark ? NSColor(calibratedWhite: 0.16, alpha: 1) : NSColor(calibratedWhite: 0.98, alpha: 1)
         background.setFill(); shape.fill()
-        NSColor.white.withAlphaComponent(dark ? 0.16 : 0.7).setStroke(); shape.lineWidth = 1; shape.stroke()
         let ink = dark ? NSColor.white : NSColor(calibratedWhite: 0.12, alpha: 1)
+        let increasedContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ||
+            effectiveAppearance.name == .accessibilityHighContrastAqua ||
+            effectiveAppearance.name == .accessibilityHighContrastDarkAqua
+        // Dock tiles can be much smaller than their source canvas. Keep small
+        // captions legible against the actual surface in either appearance.
+        let detail = ink.withAlphaComponent(increasedContrast ? 1 : 0.76)
+        ink.withAlphaComponent(increasedContrast ? 0.65 : 0.15).setStroke()
+        shape.lineWidth = increasedContrast ? 1.5 : 1
+        shape.stroke()
         if snapshot.redacted {
-            symbol("square.stack.3d.up.fill", rect: NSRect(x: 46, y: 51, width: 36, height: 36), color: .secondaryLabelColor)
+            symbol("square.stack.3d.up.fill", rect: NSRect(x: 46, y: 46, width: 36, height: 36), color: detail)
         } else {
             switch snapshot.widget {
             case .clock:
@@ -42,21 +50,22 @@ final class DockWidgetTileView: NSView {
                     let measured = (clock as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .medium)]).width
                     let fontSize = max(14, min(26, 26 * 104 / max(1, measured)))
                     text(clock, rect: NSRect(x: 12, y: 49, width: 104, height: 34), font: .monospacedDigitSystemFont(ofSize: fontSize, weight: .medium), color: ink)
-                    text(day.string(from: date), rect: NSRect(x: 13, y: 28, width: 102, height: 19), font: .systemFont(ofSize: 11, weight: .medium), color: .secondaryLabelColor)
+                    text(day.string(from: date), rect: NSRect(x: 13, y: 28, width: 102, height: 19), font: .systemFont(ofSize: 12, weight: .medium), color: detail)
                     symbol("clock", rect: NSRect(x: 55, y: 92, width: 18, height: 18), color: .controlAccentColor)
                 }
             case .calendar:
                 if let date = snapshot.date {
                     let month = DateFormatter(); month.setLocalizedDateFormatFromTemplate("MMMM")
                     let weekday = DateFormatter(); weekday.setLocalizedDateFormatFromTemplate("EEEE")
-                    text(month.string(from: date).uppercased(), rect: NSRect(x: 13, y: 91, width: 102, height: 16), font: .systemFont(ofSize: 12, weight: .bold), color: .systemRed)
+                    let monthColor = increasedContrast ? ink : dark ? NSColor.systemRed.highlight(withLevel: 0.3) : NSColor.systemRed.shadow(withLevel: 0.25)
+                    text(month.string(from: date).localizedUppercase, rect: NSRect(x: 13, y: 91, width: 102, height: 16), font: .systemFont(ofSize: 12, weight: .bold), color: monthColor ?? ink)
                     text(String(Calendar.current.component(.day, from: date)), rect: NSRect(x: 12, y: 34, width: 104, height: 57), font: .systemFont(ofSize: 52, weight: .light), color: ink)
-                    text(weekday.string(from: date), rect: NSRect(x: 13, y: 19, width: 102, height: 17), font: .systemFont(ofSize: 10, weight: .medium), color: .secondaryLabelColor)
+                    text(weekday.string(from: date), rect: NSRect(x: 13, y: 19, width: 102, height: 17), font: .systemFont(ofSize: 12, weight: .medium), color: detail)
                 }
             case .battery:
                 let reading = snapshot.battery
                 let percent = reading.map { "\($0.percent)%" } ?? "—"
-                let color: NSColor = reading.map { $0.percent <= 20 && !$0.onACPower ? .systemOrange : .systemGreen } ?? .secondaryLabelColor
+                let color: NSColor = increasedContrast ? ink : reading.map { $0.percent <= 20 && !$0.onACPower ? .systemOrange : .systemGreen } ?? detail
                 let shell = NSBezierPath(roundedRect: NSRect(x: 36, y: 84, width: 52, height: 22), xRadius: 6, yRadius: 6)
                 color.setStroke(); shell.lineWidth = 2.5; shell.stroke()
                 color.setFill(); NSBezierPath(roundedRect: NSRect(x: 90, y: 91, width: 4, height: 8), xRadius: 2, yRadius: 2).fill()
@@ -64,11 +73,17 @@ final class DockWidgetTileView: NSView {
                     NSBezierPath(roundedRect: NSRect(x: 40, y: 88, width: 44 * CGFloat(reading.percent) / 100, height: 14), xRadius: 3, yRadius: 3).fill()
                 }
                 text(percent, rect: NSRect(x: 12, y: 43, width: 104, height: 35), font: .monospacedDigitSystemFont(ofSize: 31, weight: .medium), color: ink)
-                let state = reading.map { $0.charging ? "Charging" : $0.onACPower ? "Connected" : "On Battery" } ?? "Unavailable"
-                text(state, rect: NSRect(x: 13, y: 24, width: 102, height: 17), font: .systemFont(ofSize: 10, weight: .medium), color: .secondaryLabelColor)
+                text(batteryState, rect: NSRect(x: 13, y: 24, width: 102, height: 17), font: .systemFont(ofSize: 12, weight: .medium), color: detail)
             }
         }
         NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private var batteryState: String {
+        guard let reading = snapshot.battery else { return "Unavailable" }
+        if reading.charging { return "Charging" }
+        if reading.onACPower { return "Connected" }
+        return reading.percent <= 20 ? "Low Battery" : "On Battery"
     }
 
     private func text(_ value: String, rect: NSRect, font: NSFont, color: NSColor) {
@@ -82,7 +97,10 @@ final class DockWidgetTileView: NSView {
     private func updateAccessibility() {
         var label = snapshot.redacted ? "Notchscape Dock widget paused" : snapshot.widget.title
         if !snapshot.redacted, let date = snapshot.date { label += ", " + date.formatted(date: .complete, time: snapshot.widget == .clock ? .shortened : .omitted) }
-        if !snapshot.redacted, snapshot.widget == .battery { label += snapshot.battery.map { ", \($0.percent) percent" } ?? ", unavailable" }
+        if !snapshot.redacted, snapshot.widget == .battery {
+            if let reading = snapshot.battery { label += ", \(reading.percent) percent" }
+            label += ", \(batteryState)"
+        }
         setAccessibilityLabel(label)
     }
 }

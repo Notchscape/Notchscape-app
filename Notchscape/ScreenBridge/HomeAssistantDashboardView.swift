@@ -4,6 +4,7 @@ import SwiftUI
 /// entities. Entity commands remain owned by the connection model.
 struct HomeAssistantDashboardView: View {
     @ObservedObject var model: NotchHomeAssistant
+    var compact = false
     @State private var section: DashboardSection = .all
     @State private var searchText = ""
     @State private var appliedQuery = ""
@@ -44,33 +45,24 @@ struct HomeAssistantDashboardView: View {
     var body: some View {
         let entities = visibleEntities
         VStack(alignment: .leading, spacing: 12) {
-            header(count: entities.count)
-            searchField
-            GlassSegments(title: "Devices", selection: $section, options: DashboardSection.allCases) { $0.rawValue }
+            // Both parent surfaces already have a Refresh button and connection status.
+            if !compact { filters(count: entities.count) }
 
             ScrollView {
-                if entities.isEmpty {
-                    emptyState
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10)],
-                              alignment: .leading, spacing: 10) {
-                        if section == .rooms {
-                            ForEach(roomGroups(for: entities), id: \.name) { group in
-                                Section {
-                                    deviceCards(group.entities)
-                                } header: {
-                                    roomHeader(group.name, count: group.entities.count)
-                                }
-                            }
-                        } else {
-                            deviceCards(entities)
-                        }
+                // On a short notch, allow search and filters to scroll out of the
+                // way. The device list still gets the entire available viewport.
+                VStack(spacing: 6) {
+                    if compact { filters(count: entities.count) }
+                    if entities.isEmpty {
+                        emptyState
+                    } else {
+                        devices(entities)
                     }
-                    .padding(.vertical, 2)
                 }
             }
         }
-        .padding(14)
+        .padding(.horizontal, compact ? 10 : 14)
+        .padding(.bottom, compact ? 0 : 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Home Assistant dashboard")
@@ -86,42 +78,55 @@ struct HomeAssistantDashboardView: View {
         }
     }
 
-    private func header(count: Int) -> some View {
-        HStack(spacing: 8) {
-            Text("\(count) device\(count == 1 ? "" : "s")")
-                .font(.caption).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            if model.busy {
-                ProgressView().controlSize(.small).accessibilityLabel("Home Assistant is working")
-            }
-            Button {
-                Task { await model.refresh() }
-            } label: {
-                Label("Refresh Devices", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
-            }
-            .notchGlassButton(circular: true)
-            .controlSize(.small)
-            .disabled(model.busy || !model.configured)
-            .help("Refresh devices")
+    private func filters(count: Int) -> some View {
+        HStack(spacing: 12) {
+            searchField(count: count)
+            GlassSegments(title: "Devices", selection: $section, options: DashboardSection.allCases) { $0.rawValue }
+                .frame(minWidth: 224, idealWidth: 260, maxWidth: 320)
+                .accessibilityHint("Filter the dashboard by all devices, favorites, or rooms.")
         }
     }
 
-    private var searchField: some View {
+    private func devices(_ entities: [HAEntity]) -> some View {
+        LazyVGrid(columns: compact ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 190), spacing: 12)],
+                  alignment: .leading, spacing: compact ? 6 : 12) {
+            if section == .rooms {
+                ForEach(roomGroups(for: entities), id: \.name) { group in
+                    Section {
+                        deviceCards(group.entities)
+                    } header: {
+                        roomHeader(group.name, count: group.entities.count)
+                    }
+                }
+            } else {
+                deviceCards(entities)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func searchField(count: Int) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search devices or rooms", text: $searchText)
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(compact ? "Search devices" : "Search devices or rooms", text: $searchText)
                 .textFieldStyle(.plain)
                 .accessibilityLabel("Search Home Assistant devices and rooms")
+            if !compact {
+                Text("\(count) device\(count == 1 ? "" : "s")")
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+            }
             if !searchText.isEmpty {
-                Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill") }
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").compactMenuHitTarget(width: 24, height: 24)
+                }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Clear device search")
             }
         }
         .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .standardMaterialPanel(tint: .clear, cornerRadius: 12)
+        .frame(minHeight: 34)
+        .standardMaterialPanel(tint: .clear, cornerRadius: 17)
     }
 
     private var emptyState: some View {
@@ -140,7 +145,8 @@ struct HomeAssistantDashboardView: View {
                 Button("Show All Devices") { section = .all }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 160)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: compact ? 50 : 160)
         .standardMaterialPanel(tint: .clear, cornerRadius: 16)
     }
 
@@ -160,7 +166,8 @@ struct HomeAssistantDashboardView: View {
                 entity: entity,
                 room: model.roomNames[entity.id],
                 isFavorite: model.favoriteIDs.contains(entity.id),
-                busy: model.busy
+                busy: model.busy,
+                compact: compact
             )
         }
     }
@@ -168,11 +175,13 @@ struct HomeAssistantDashboardView: View {
 
 private struct HomeAssistantDeviceCard: View {
     let model: NotchHomeAssistant
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let entity: HAEntity
     let room: String?
     let isFavorite: Bool
     let busy: Bool
+    let compact: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var confirmUnlock = false
     @State private var confirmOpenCover = false
 
@@ -185,56 +194,28 @@ private struct HomeAssistantDeviceCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: entity.icon)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(iconColor)
-                    .frame(width: 30, height: 30)
-                    .background(iconColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entity.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text(roomLabel)
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        Group {
+            if compact {
+                HStack(spacing: 12) {
+                    identity
+                    status.frame(width: 112, alignment: .leading)
+                    action.frame(width: 140)
                 }
-                Spacer(minLength: 2)
-                Button { model.toggleFavorite(entity.id) } label: {
-                    Image(systemName: isFavorite ? "star.fill" : "star")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    identity.frame(minHeight: 46, alignment: .top)
+                    status
+                    action.frame(minHeight: 36)
                 }
-                .buttonStyle(.plain)
-                .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
-                .accessibilityLabel(isFavorite ? "Remove \(entity.title) from Favorites" : "Add \(entity.title) to Favorites")
-                .accessibilityAddTraits(isFavorite ? .isSelected : [])
+                .padding(12)
             }
-
-            HStack(spacing: 6) {
-                Circle().fill(isAvailable ? (isOn ? Color.green : Color.secondary.opacity(0.65)) : Color.red)
-                    .frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
-                Text(isAvailable ? entity.displayState : "Unavailable")
-                    .font(.caption).foregroundStyle(isAvailable ? Color.secondary : Color.red).lineLimit(1)
-                    .accessibilityLabel("Status: \(isAvailable ? entity.displayState : "Unavailable")")
-                Spacer(minLength: 0)
-            }
-
-            action
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            let cardFill: AnyShapeStyle = reduceTransparency
-                ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor))
-                : AnyShapeStyle(Material.regular)
-            shape.fill(cardFill)
-                .overlay { shape.strokeBorder(.primary.opacity(0.08)) }
-        }
-        .opacity(isAvailable ? 1 : 0.72)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .standardMaterialPanel(cornerRadius: compact ? 12 : 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(entity.title))
         .confirmationDialog("Unlock \(entity.title)?", isPresented: $confirmUnlock, titleVisibility: .visible) {
             Button("Unlock", role: .destructive) { Task { await model.setLock(entity, locked: false) } }
             Button("Cancel", role: .cancel) { }
@@ -249,12 +230,53 @@ private struct HomeAssistantDeviceCard: View {
         }
     }
 
+    private var identity: some View {
+        HStack(alignment: compact ? .center : .top, spacing: 8) {
+            Image(systemName: entity.icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(iconColor)
+                .frame(width: 30, height: 30)
+                .background(iconColor.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entity.title).font(.body.weight(.semibold)).lineLimit(compact ? 1 : 2)
+                    .help(entity.title)
+                Text(roomLabel)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { model.toggleFavorite(entity.id) } label: {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isFavorite ? (colorScheme == .light ? Color.primary : .yellow) : Color.secondary)
+                    .compactMenuHitTarget()
+            }
+            .buttonStyle(.plain)
+            .help(isFavorite ? "Remove from Favorites" : "Add to Favorites")
+            .accessibilityLabel(isFavorite ? "Remove \(entity.title) from Favorites" : "Add \(entity.title) to Favorites")
+            .accessibilityAddTraits(isFavorite ? .isSelected : [])
+        }
+    }
+
+    private var status: some View {
+        HStack(spacing: 6) {
+            if isAvailable {
+                Circle().fill(isOn ? Color.green : Color.secondary.opacity(0.65))
+                    .frame(width: 7, height: 7).accessibilityHidden(true)
+            } else {
+                Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            Text(isAvailable ? entity.displayState : "Unavailable")
+                .font(.callout).foregroundStyle(.primary).lineLimit(2)
+                .accessibilityLabel("Status: \(isAvailable ? entity.displayState : "Unavailable")")
+            Spacer(minLength: 0)
+        }
+    }
+
     @ViewBuilder
     private var action: some View {
         if !isAvailable {
-            Label("Unavailable", systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
+            Color.clear.frame(height: 0).accessibilityHidden(true)
         } else if entity.canToggle {
             Button {
                 Task { await model.activate(entity) }
@@ -278,9 +300,11 @@ private struct HomeAssistantDeviceCard: View {
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Decrease target temperature")
                 .disabled(busy)
-                Text(temperature, format: .number.precision(.fractionLength(0...1)))
+                Text("\(temperature, format: .number.precision(.fractionLength(0...1)))°")
                     .font(.system(.callout, design: .rounded).weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity).accessibilityLabel("Target temperature")
+                    .accessibilityValue("\(temperature, format: .number.precision(.fractionLength(0...1))) degrees")
                 Button { Task { await model.changeTemperature(entity, increment: true) } } label: {
                     Image(systemName: "plus").frame(width: 28, height: 28)
                 }
@@ -321,12 +345,13 @@ private struct HomeAssistantDeviceCard: View {
             .buttonStyle(.bordered).disabled(busy)
         } else {
             Label("Status only", systemImage: "info.circle")
-                .font(.caption).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .leading)
+                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var iconColor: Color {
         guard isAvailable else { return .secondary }
+        if contrast == .increased { return .primary }
         if isOn { return .green }
         switch entity.domain {
         case "light": return .yellow

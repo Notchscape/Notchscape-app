@@ -124,6 +124,11 @@ struct ProductivityPolicyTests {
         check(reading.remainingTokens == nil, "Percent and total usage cannot supply a remaining token count")
         check(AgentUsageReading.decode(["remaining_tokens": 12.5], provider: "Test", now: now, source: "Fixture") == nil,
               "Fractional remaining token counts are invalid")
+        check(AirPodsActivityPolicy.symbol(name: "My AirPods Pro", model: nil, bluetooth: true) == "airpodspro", "AirPods Pro uses its own icon")
+        check(AirPodsActivityPolicy.symbol(name: "Office Headphones", model: "AirPods Max", bluetooth: true) == "airpodsmax", "Model recognizes renamed AirPods")
+        check(AirPodsActivityPolicy.symbol(name: "AirPods", model: nil, bluetooth: true) == "airpods", "Standard AirPods use their own icon")
+        check(AirPodsActivityPolicy.symbol(name: "AirPods", model: nil, bluetooth: false) == nil, "A wired output name does not trigger the activity")
+        check(AirPodsActivityPolicy.symbol(name: "Headphones", model: nil, bluetooth: true) == nil, "Other wireless devices do not trigger an AirPods activity")
         print("PASS: \(count) local tools and usage policy checks")
     }
 }

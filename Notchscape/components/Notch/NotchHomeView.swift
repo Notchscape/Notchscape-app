@@ -668,6 +668,9 @@ struct NotchHomeView: View {
     @ObservedObject var coordinator = NotchscapeCoordinator.shared
     let albumArtNamespace: Namespace.ID
     var showsFocusedPlayer = false
+    var layout: HomeLayoutConfiguration?
+    @ObservedObject private var layoutBridge = ScreenBridgeManager.shared
+    @ObservedObject private var layoutAgents = AgentStatusManager.shared
     @Default(.weatherTilePosition) private var weatherTilePosition
     @Default(.weatherOnLiveTab) private var weatherOnLiveTab
     @Default(.appTheme) private var appTheme
@@ -683,7 +686,10 @@ struct NotchHomeView: View {
     var body: some View {
         Group {
             if !coordinator.firstLaunch {
-                if showsFocusedPlayer {
+                if layout?.panel == .clear {
+                    ContentUnavailableView("Home is clear on this display", systemImage: "rectangle.dashed")
+                        .frame(maxWidth: .infinity, minHeight: 125)
+                } else if showsFocusedPlayer && (layout?.panel ?? HomeLayoutConfiguration.Panel.none) == .none {
                     glassHome
                 } else {
                     mainContent
@@ -699,7 +705,7 @@ struct NotchHomeView: View {
                     vm.isEditingHomeLayout.toggle()
                     widgetOrder = HomeLayoutPolicy.normalized(widgetOrder, legacyWeatherPosition: weatherTilePosition.rawValue)
                 }
-            }.disabled(showsFocusedPlayer || modes.active?.homePriority.isEmpty == false)
+            }.disabled(layout != nil || showsFocusedPlayer || modes.active?.homePriority.isEmpty == false)
             Menu("Show Tiles") {
                 ForEach(HomeWidget.allCases) { widget in
                     Toggle(widget.title, isOn: Binding(get: { visibleWidgets.contains(widget) }, set: { show in
@@ -711,7 +717,8 @@ struct NotchHomeView: View {
                     }))
                 }
             }
-            .disabled(showsFocusedPlayer)
+            .disabled(layout != nil || showsFocusedPlayer)
+            HomeFavoritesMenu(display: vm.screenUUID)
             Divider()
             if quickNotesEnabled {
                 Button("New Quick Note…", systemImage: "square.and.pencil") {
@@ -767,6 +774,15 @@ struct NotchHomeView: View {
     }
 
     private var visibleWidgets: [HomeWidget] {
+        if let layout {
+            let available = layout.widgets.filter {
+                ($0 != .quickActions || !quickActions.isEmpty)
+                    && ($0 != .calendar || showCalendar)
+                    && ($0 != .weather || weatherEnabled)
+            }
+            return WorkspaceModePolicy.homeOrder(available.map(\.rawValue), mode: modes.active)
+                .compactMap(HomeWidget.init(rawValue:))
+        }
         let base = HomeLayoutPolicy.normalized(widgetOrder, legacyWeatherPosition: weatherTilePosition.rawValue).filter { widget in
             !hiddenWidgets.contains(widget)
                 && (widget != .calendar || showCalendar)
@@ -782,20 +798,20 @@ struct NotchHomeView: View {
                 homeWidget(widget)
                     .overlay(alignment: .top) { HomeSnowDecoration(tileID: widget.rawValue) }
                     .overlay {
-                        if vm.isEditingHomeLayout {
+                        if vm.isEditingHomeLayout && layout == nil {
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .strokeBorder(.white.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                                 .allowsHitTesting(false)
                         }
                     }
                     .overlay(alignment: .topLeading) {
-                        if vm.isEditingHomeLayout {
+                        if vm.isEditingHomeLayout && layout == nil {
                             Label(widget.title, systemImage: "line.3.horizontal")
                                 .font(.caption2.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 4)
                                 .liquidGlassCapsule().allowsHitTesting(false)
                         }
                     }
-                    .conditionalModifier(vm.isEditingHomeLayout) { content in
+                    .conditionalModifier(vm.isEditingHomeLayout && layout == nil) { content in
                         content.overlay {
                             Color.white.opacity(0.001).contentShape(Rectangle())
                             .onDrag {
@@ -815,7 +831,11 @@ struct NotchHomeView: View {
                     }
                 }
 
-            if visibleWidgets.isEmpty && !shouldShowCamera {
+            if let layout, layout.panel != .none {
+                layoutPanel(layout.panel)
+            }
+
+            if visibleWidgets.isEmpty && !shouldShowCamera && (layout?.panel ?? HomeLayoutConfiguration.Panel.none) == .none {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Make Home yours").font(.headline)
                     Text("Choose your tiles in Appearance → Home layout.").font(.caption).foregroundStyle(.secondary)
@@ -828,11 +848,11 @@ struct NotchHomeView: View {
                     .scaledToFit()
                     .opacity(vm.notchState == .closed ? 0 : 1)
                     .transition(.opacity)
-                    .animation(NotchscapeMotion.navigation, value: shouldShowCamera)
+                    .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.navigation, value: shouldShowCamera)
             }
 
 
-            if appTheme.reservesHomeArtworkSpace {
+            if appTheme.reservesHomeArtworkSpace && (layout?.panel ?? HomeLayoutConfiguration.Panel.none) == .none {
                 // Seasonal scenery belongs to the single shared background.
                 // Keep content to its left without placing a second photo here.
                 Color.clear
@@ -842,8 +862,44 @@ struct NotchHomeView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(NotchscapeMotion.selection, value: widgetOrder)
+        .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.selection, value: widgetOrder)
         .transition(.opacity)
+    }
+
+    @ViewBuilder private func layoutPanel(_ panel: HomeLayoutConfiguration.Panel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch panel {
+            case .devices:
+                Label("Computer Connect", systemImage: "desktopcomputer").font(.headline)
+                Text(layoutBridge.connected ? "Connected" : "No computer connected")
+                    .font(.callout).foregroundStyle(.secondary)
+                if layoutBridge.connected, let computer = layoutBridge.connectedPeers.first {
+                    Text(computer).lineLimit(1)
+                }
+                if layoutBridge.connected {
+                    HomeMirroringShortcut(presentation: layoutBridge.presentation)
+                } else {
+                    Button("Computer Connect Settings") { SettingsWindowController.shared.showWindow(section: "ScreenBridge") }
+                }
+            case .agents:
+                Label("AI Activity", systemImage: "sparkles").font(.headline)
+                if Defaults[.agentStatusEnabled], let activity = layoutAgents.activities.first {
+                    Text(activity.title).lineLimit(1)
+                    Text(activity.state.label).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("No active AI sessions").font(.callout).foregroundStyle(.secondary)
+                }
+                Button("Open Live Activities") { coordinator.currentView = .live }
+            case .system:
+                HomeSystemReadout()
+            case .none, .clear:
+                EmptyView()
+            }
+        }
+        .buttonStyle(.bordered)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 115, alignment: .leading)
+        .homeTileSurface()
     }
 
     @ViewBuilder private func homeWidget(_ widget: HomeWidget) -> some View {
@@ -862,6 +918,45 @@ struct NotchHomeView: View {
         case .weather: HomeWeatherTile()
         case .quickActions:
             QuickActionsHomeTile().homeTileSurface()
+        }
+    }
+}
+
+private struct HomeSystemReadout: View {
+    @ObservedObject private var performance = SystemPerformanceManager.shared
+
+    var body: some View {
+        Label("System Monitor", systemImage: "gauge.with.dots.needle.50percent").font(.headline)
+        HStack(spacing: 24) {
+            reading("CPU", value: performance.cpuUsage, available: performance.cpuDataAvailable)
+            reading("Memory", value: performance.memoryUsage, available: performance.memoryDataAvailable)
+            reading("Storage", value: performance.diskUsage, available: performance.diskDataAvailable)
+        }
+        .onAppear { performance.startSampling() }
+        .onDisappear { performance.stopSampling() }
+    }
+
+    private func reading(_ title: String, value: Double, available: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(available ? value.formatted(.percent.precision(.fractionLength(0))) : "—")
+                .font(.title2.monospacedDigit())
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct HomeMirroringShortcut: View {
+    @ObservedObject var presentation: SBPresentationManager
+
+    var body: some View {
+        if let offer = presentation.visibleIncoming.first(where: { $0.desktop && presentation.canAccept($0) }) {
+            Button(offer.displayCount > 1 ? "Open Both Windows Displays" : "Open Windows Display") {
+                guard WorkspaceAccess.privateToolsAllowed else { return }
+                presentation.accept(offer)
+            }
+        } else {
+            Button("Mirroring Settings…") { SettingsWindowController.shared.showWindow(section: "ScreenBridge") }
         }
     }
 }
@@ -1075,6 +1170,9 @@ struct LightsaberTrack: View {
 }
 
 struct LightsaberSlider: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @GestureState private var trackingPointer = false
     @Binding var value: Double
     let duration: Double
     let tint: Color
@@ -1087,11 +1185,13 @@ struct LightsaberSlider: View {
         GeometryReader { geometry in
             LightsaberTrack(progress: LightsaberTrackPolicy.progress(value: value, duration: duration),
                             tint: tint, dragging: dragging, lowImpact: performance.lowImpact)
-                .contentShape(Rectangle().inset(by: -4))
+                .contentShape(.interaction, Rectangle().inset(by: -max(0, (22 - geometry.size.height) / 2)))
                 .gesture(DragGesture(minimumDistance: 0)
+                    .updating($trackingPointer) { _, tracking, _ in tracking = true }
                     .onChanged { gesture in
                         let hilt = min(24, geometry.size.width * 0.2) + 2
-                        guard let time = LightsaberTrackPolicy.time(at: gesture.location.x - hilt,
+                        let x = layoutDirection == .rightToLeft ? geometry.size.width - gesture.location.x : gesture.location.x
+                        guard let time = LightsaberTrackPolicy.time(at: x - hilt,
                             width: geometry.size.width - hilt, duration: duration) else { return }
                         dragging = true
                         value = time
@@ -1102,12 +1202,16 @@ struct LightsaberSlider: View {
                         lastDragged = Date()
                         onValueChange(value)
                     })
-                .animation(performance.suppressAnimations ? nil : NotchscapeMotion.feedback, value: dragging)
+                .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.feedback, value: dragging)
         }
-        .focusable(duration > 0)
+        .onChange(of: trackingPointer) { _, tracking in
+            if !tracking { dragging = false }
+        }
+        .focusable(duration.isFinite && duration > 0, interactions: .activate)
         .onMoveCommand { direction in
-            if direction == .left { adjust(by: -5) }
-            if direction == .right { adjust(by: 5) }
+            let forward = layoutDirection == .rightToLeft ? -5.0 : 5.0
+            if direction == .left { adjust(by: -forward) }
+            if direction == .right { adjust(by: forward) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityAdjustableAction { direction in
@@ -1124,6 +1228,8 @@ struct LightsaberSlider: View {
 }
 
 struct CustomSlider: View {
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var performance = AppPerformanceManager.shared
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -1144,21 +1250,24 @@ struct CustomSlider: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
+            let width = max(0, geometry.size.width)
             let rangeSpan = range.upperBound - range.lowerBound
             let progress = rangeSpan.isFinite && rangeSpan > 0 && value.isFinite
                 ? min(max((value - range.lowerBound) / rangeSpan, 0), 1) : 0
             let filledTrackWidth = CGFloat(progress) * width
             let trackHeight: CGFloat = dragging ? 6 : 4
             let showThumb = dragging || (hovering && !usesScrubLens)
+            let rtl = layoutDirection == .rightToLeft
+            let canAnimate = !reduceMotion && !performance.suppressAnimations
             let needsOpaqueTrack = reduceTransparency || performance.reduceTransparency || contrast == .increased
+            let emptyTrack: Color = showsRestingThumb ? .primary.opacity(0.22) : .white.opacity(0.33)
             let thumbWidth: CGFloat = min(usesScrubLens ? 22 : 16, width)
             let restingThumbWidth: CGFloat = min(12, width)
             let showsKeyboardFocus = isFocused && !hovering && !dragging
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(needsOpaqueTrack ? Color(white: 0.4) : Color.white.opacity(0.33))
+                    .fill(needsOpaqueTrack ? Color(white: 0.4) : emptyTrack)
                     .frame(height: trackHeight)
                 Capsule()
                     .fill(color)
@@ -1173,6 +1282,7 @@ struct CustomSlider: View {
                                     .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
                             }
                         }
+                        // SwiftUI mirrors both leading alignment and offsets in RTL.
                         .offset(x: min(max(filledTrackWidth - restingThumbWidth / 2, 0), width - restingThumbWidth))
                         .allowsHitTesting(false)
                 }
@@ -1181,22 +1291,24 @@ struct CustomSlider: View {
                         .frame(width: thumbWidth, height: usesScrubLens ? 14 : 12)
                         .liquidGlassCapsule(tint: .white, interactive: false,
                                             overArtwork: usesScrubLens, tintStrength: usesScrubLens ? 0.17 : 0.5)
-                        .environment(\.colorScheme, .dark)
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
-                        .offset(x: min(max(filledTrackWidth - thumbWidth / 2, 0), max(0, width - thumbWidth)))
+                        .environment(\.colorScheme, showsRestingThumb ? colorScheme : .dark)
+                        .transition(canAnimate ? .scale(scale: 0.90).combined(with: .opacity) : .identity)
+                        .offset(x: min(max(filledTrackWidth - thumbWidth / 2, 0), width - thumbWidth))
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 18)
-            .contentShape(Rectangle())
+            .frame(width: width, height: geometry.size.height)
+            .contentShape(.interaction, Rectangle().inset(by: -max(0, (22 - geometry.size.height) / 2)))
             .onHover { hovering = $0 }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .updating($trackingPointer) { _, tracking, _ in tracking = true }
                     .onChanged { gesture in
-                        guard width.isFinite, width > 0, rangeSpan.isFinite, rangeSpan > 0 else { return }
+                        guard rangeSpan.isFinite, rangeSpan > 0,
+                              let fraction = HorizontalTrack.fraction(at: gesture.location.x, width: width,
+                                                                     rightToLeft: rtl) else { return }
                         dragging = true
-                        let newValue = range.lowerBound + Double(gesture.location.x / width) * rangeSpan
+                        let newValue = range.lowerBound + Double(fraction) * rangeSpan
                         value = boundedValue(newValue)
                         onDragChange?(value)
                     }
@@ -1210,14 +1322,16 @@ struct CustomSlider: View {
             .onChange(of: trackingPointer) { _, tracking in
                 if !tracking { dragging = false }
             }
-            .animation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.feedback, value: showThumb)
-            .focusable(rangeSpan.isFinite && rangeSpan > 0)
+            .animation(canAnimate ? NotchscapeMotion.feedback : nil, value: showThumb)
+            .focusable(rangeSpan.isFinite && rangeSpan > 0, interactions: .activate)
             .focused($isFocused)
             .focusEffectDisabled()
             .onMoveCommand { direction in
                 switch direction {
-                case .left, .down: adjust(incrementing: false)
-                case .right, .up: adjust(incrementing: true)
+                case .left: adjust(incrementing: rtl)
+                case .right: adjust(incrementing: !rtl)
+                case .down: adjust(incrementing: false)
+                case .up: adjust(incrementing: true)
                 default: break
                 }
             }

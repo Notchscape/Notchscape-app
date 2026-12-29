@@ -401,7 +401,7 @@ private struct DockReplacementPresentation: View, Animatable {
     }
 }
 
-private struct DockReplacementCompactFace: View {
+struct DockReplacementCompactFace: View {
     let kind: DockReplacementWidgetKind
     let snapshot: DockReplacementFaceSnapshot
 
@@ -430,7 +430,7 @@ private struct DockReplacementCompactFace: View {
                     Image(systemName: snapshot.symbol).font(.system(size: 20)).foregroundStyle(.green)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(snapshot.primary).font(.system(size: 18, weight: .medium, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                        Text(snapshot.secondary).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(snapshot.secondary).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case .timer:
@@ -438,7 +438,7 @@ private struct DockReplacementCompactFace: View {
                     timerRing(side: 28)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(snapshot.primary).font(.system(size: 18, weight: .medium, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                        Text(snapshot.secondary).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(snapshot.secondary).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             case .clock:

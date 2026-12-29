@@ -136,6 +136,11 @@ class NotchscapeWindow: NSPanel {
 /// the same overflow without an outside click. Never route any other control.
 @MainActor
 final class MenuBarOverflowClickRouter {
+    nonisolated static let bartenderID = "com.surteesstudios.Bartender"
+    static var bartenderRunning: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bartenderID).contains { !$0.isTerminated }
+    }
+
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var region: CGRect?
@@ -151,9 +156,7 @@ final class MenuBarOverflowClickRouter {
         let now = ProcessInfo.processInfo.systemUptime
         guard now >= nextStartAttempt else { return }
         nextStartAttempt = now + 2
-        guard AXIsProcessTrusted(),
-              !NSRunningApplication.runningApplications(withBundleIdentifier: "com.surteesstudios.Bartender").isEmpty
-        else { return }
+        guard AXIsProcessTrusted(), Self.bartenderRunning else { return }
 
         let mask = (CGEventMask(1) << CGEventType.leftMouseDown.rawValue)
                  | (CGEventMask(1) << CGEventType.leftMouseUp.rawValue)
@@ -205,7 +208,7 @@ final class MenuBarOverflowClickRouter {
     }
 
     private func pressOverflow(at point: CGPoint) -> Bool {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.surteesstudios.Bartender").isEmpty,
+        guard Self.bartenderRunning,
               let (button, identifier) = overflowControl(at: point),
               AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { return false }
         setOverflowExpanded(identifier == "menu-bar-overflow-indicator", at: point)

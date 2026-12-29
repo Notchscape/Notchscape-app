@@ -28,7 +28,7 @@ struct SettingsTourView: View {
                     .help("Close the tour without changing any settings")
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
+            .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
 
             ProgressView(value: Double(progress.index + 1), total: Double(SettingsTourChapter.allCases.count))
                 .accessibilityLabel("Step \(progress.index + 1) of \(SettingsTourChapter.allCases.count)")
@@ -36,27 +36,31 @@ struct SettingsTourView: View {
 
             ScrollViewReader { reader in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 12) {
                             Image(systemName: progress.chapter.symbol)
-                                .font(.system(size: 30, weight: .medium)).foregroundStyle(Color.effectiveAccent)
+                                .font(.system(size: 26, weight: .medium)).foregroundStyle(Color.effectiveAccent)
+                                .frame(width: 32)
                                 .accessibilityHidden(true)
-                            Text(progress.chapter.title).font(.title2.bold())
-                                .accessibilityAddTraits(.isHeader)
-                            Text(progress.chapter.subtitle).font(.callout).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(progress.chapter.title).font(.title2.bold())
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(progress.chapter.subtitle).font(.callout).foregroundStyle(.secondary)
+                            }
                         }
 
                         ForEach(progress.chapter.topics(accountsEnabled: AccountFeaturePolicy.enabled)
                             .filter { $0.sectionID != "FaceUnlock" || FaceUnlockManager.featureEnabled }, id: \.sectionID) { topic in
                             if let destination = NotchSettingsDestination.all.first(where: { $0.id == topic.sectionID }) {
-                                topicCard(topic, destination: destination)
+                                Divider()
+                                topicRow(topic, destination: destination)
                             }
                         }
 
-                        Text("Nothing changes while you tour. Open a page only when you're ready to choose a setting.")
+                        Text("Taking this tour won’t change any settings.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    .padding(24)
+                    .padding(.horizontal, 24).padding(.vertical, 20)
                     .id("chapterTop")
                 }
                 .onChange(of: progress.index) { _, _ in reader.scrollTo("chapterTop", anchor: .top) }
@@ -76,7 +80,7 @@ struct SettingsTourView: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 24).padding(.vertical, 18)
+            .padding(.horizontal, 24).padding(.vertical, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -85,21 +89,26 @@ struct SettingsTourView: View {
         .respectsNotchscapeMotionPreference()
     }
 
-    private func topicCard(_ topic: SettingsTourTopic, destination: NotchSettingsDestination) -> some View {
+    private func topicRow(_ topic: SettingsTourTopic, destination: NotchSettingsDestination) -> some View {
         let target = destination.id == "PrivacyProtection" && !privacyProtectionEnabled ? "Store" : destination.id
         let title = target == destination.id ? "Open \(destination.title) Settings" : "Browse Add-ons"
-        return VStack(alignment: .leading, spacing: 8) {
-            Label(destination.title, systemImage: destination.symbol).font(.headline)
-            Text(topic.summary).font(.callout).foregroundStyle(.primary)
-            Text(topic.suggestion).font(.caption).foregroundStyle(.secondary)
-            Button(title, systemImage: "arrow.up.forward") {
-                onOpenSection(target)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: destination.symbol)
+                .font(.body.weight(.medium)).foregroundStyle(.secondary)
+                .frame(width: 18).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(destination.title).font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 4)
+                    Button(target == destination.id ? "Open" : "Browse Add-ons") { onOpenSection(target) }
+                        .accessibilityLabel(title)
+                        .accessibilityHint("Leaves the tour and opens this settings page")
+                }
+                Text(topic.summary).font(.callout)
+                Text(topic.suggestion).font(.caption).foregroundStyle(.secondary)
             }
-            .buttonStyle(.link).font(.callout)
-            .accessibilityHint("Leaves the tour and opens this settings page")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .standardMaterialPanel(tint: .clear, cornerRadius: 14)
+        .accessibilityElement(children: .contain)
     }
 }

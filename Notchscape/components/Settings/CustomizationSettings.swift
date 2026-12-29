@@ -1,4 +1,6 @@
+import AppKit
 import Defaults
+import KeyboardShortcuts
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,11 +16,12 @@ struct ThemeSettingsBackground: View {
     let isThemed: Bool
     @ObservedObject private var performance = AppPerformanceManager.shared
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         ZStack {
             LiquidGlassSettingsBackground()
-            if isThemed && !performance.reduceTransparency && contrast != .increased && !performance.lowImpact {
+            if isThemed && !reduceTransparency && !performance.reduceTransparency && contrast != .increased && !performance.lowImpact {
                 LinearGradient(colors: [accent.opacity(0.075), .clear],
                                startPoint: .topTrailing, endPoint: .bottomLeading)
             }
@@ -201,6 +204,409 @@ struct HomeTileAppearanceSettings: View {
     }
 }
 
+extension KeyboardShortcuts.Name {
+    static let nextHomeLayout = Self("nextHomeLayout")
+}
+
+@MainActor
+final class HomeLayouts: ObservableObject {
+    static let shared = HomeLayouts()
+
+    private struct State: Codable, Equatable {
+        var standard: HomeLayoutConfiguration?
+        var displays: [String: HomeLayoutConfiguration] = [:]
+        var favorites: [SavedHomeLayout] = []
+        var automatic = false
+        var paused = false
+    }
+
+    @Published private var state: State {
+        didSet {
+            if let bytes = try? JSONEncoder().encode(state) {
+                UserDefaults.standard.set(bytes, forKey: storageKey)
+            }
+        }
+    }
+    private let storageKey = "notchscape.homeLayouts"
+    private var previous: State?
+    private var previousAppearance: (AppTheme, Bool, Data?, Bool, AppIconVariant)?
+    private var favoriteIndex: Int?
+    var favorites: [SavedHomeLayout] { state.favorites }
+    var canUndo: Bool { previous != nil }
+    var automatic: Bool { state.automatic }
+    var paused: Bool { state.paused }
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: storageKey), data.count <= 32_768,
+           let value = try? JSONDecoder().decode(State.self, from: data) {
+            state = .init(standard: value.standard.flatMap { $0.valid ? $0 : nil },
+                          displays: value.displays.filter { $0.value.valid }.prefix(24)
+                            .reduce(into: [:]) { $0[$1.key] = $1.value },
+                          favorites: Array(value.favorites.filter(\.valid).prefix(12)),
+                          automatic: value.automatic, paused: value.paused)
+        } else {
+            state = State()
+        }
+    }
+
+    func configured(for display: String?) -> HomeLayoutConfiguration? {
+        display.flatMap { state.displays[$0] } ?? state.standard
+    }
+
+    func effective(for display: String?, connected: Bool, agentWorking: Bool) -> HomeLayoutConfiguration? {
+        HomeLayoutConfiguration.effective(display: display, displays: state.displays, standard: state.standard,
+                                          automaticEnabled: state.automatic && !state.paused,
+                                          windows: connected, agent: agentWorking)
+    }
+
+    func hasDisplayOverride(_ display: String) -> Bool { state.displays[display] != nil }
+
+    @discardableResult
+    func apply(_ layout: HomeLayoutConfiguration, to display: String?) -> Bool {
+        guard WorkspaceAccess.privateToolsAllowed, layout.valid else { return false }
+        if let display, state.displays.count >= 24 && state.displays[display] == nil { return false }
+        remember()
+        if let display {
+            state.displays[display] = layout
+        } else {
+            state.standard = layout
+            if state.automatic { state.paused = true }
+        }
+        return true
+    }
+
+    func applyShared(_ shared: SharedHomeLayout, to display: String?) {
+        guard WorkspaceAccess.privateToolsAllowed, let theme = AppTheme(rawValue: shared.theme) else { return }
+        let oldAppearance = (Defaults[.appTheme], Defaults[.useCustomAccentColor],
+                             Defaults[.customAccentColorData], Defaults[.automaticSeasonalThemes],
+                             Defaults[.appIconVariant])
+        guard apply(shared.layout, to: display) else { return }
+        previousAppearance = oldAppearance
+        Defaults[.automaticSeasonalThemes] = false
+        Defaults[.appTheme] = theme
+        if Defaults[.appIconFollowsTheme] {
+            Defaults[.appIconVariant] = theme.matchingIcon
+            theme.matchingIcon.apply()
+        }
+        if let hex = shared.accentHex, let (red, green, blue) = AppearanceRecipe.rgb(hex) {
+            let color = NSColor(srgbRed: Double(red) / 255, green: Double(green) / 255,
+                                blue: Double(blue) / 255, alpha: 1)
+            Defaults[.customAccentColorData] = try? NSKeyedArchiver.archivedData(withRootObject: color, requiringSecureCoding: true)
+            Defaults[.useCustomAccentColor] = Defaults[.customAccentColorData] != nil
+        } else {
+            Defaults[.useCustomAccentColor] = false
+        }
+    }
+
+    func shared(_ layout: HomeLayoutConfiguration) -> SharedHomeLayout {
+        let appearance = AppearanceRecipes.shared.current(name: "Home")
+        return .init(version: 1, layout: layout, theme: appearance.theme, accentHex: appearance.accentHex)
+    }
+
+    func clear(_ display: String?) {
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        remember()
+        if let display { state.displays.removeValue(forKey: display) }
+        else { state.standard = nil }
+    }
+
+    func undo() {
+        guard WorkspaceAccess.privateToolsAllowed, let previous else { return }
+        state = previous
+        if let (theme, customAccent, accent, seasonal, icon) = previousAppearance {
+            Defaults[.appTheme] = theme
+            Defaults[.customAccentColorData] = accent
+            Defaults[.useCustomAccentColor] = customAccent
+            Defaults[.appIconVariant] = icon
+            icon.apply()
+            Defaults[.automaticSeasonalThemes] = seasonal
+        }
+        self.previous = nil
+        previousAppearance = nil
+    }
+
+    func save(_ layout: HomeLayoutConfiguration, name: String) {
+        let item = SavedHomeLayout(name: name.trimmingCharacters(in: .whitespacesAndNewlines), layout: layout)
+        guard WorkspaceAccess.privateToolsAllowed, item.valid, state.favorites.count < 12 else { return }
+        remember()
+        state.favorites.append(item)
+    }
+
+    func remove(_ id: UUID) {
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        remember()
+        state.favorites.removeAll { $0.id == id }
+        favoriteIndex = nil
+    }
+
+    func cycleFavorites(display: String?) {
+        guard WorkspaceAccess.privateToolsAllowed, !state.favorites.isEmpty else { return }
+        let next = ((favoriteIndex ?? -1) + 1) % state.favorites.count
+        favoriteIndex = next
+        apply(state.favorites[next].layout, to: display)
+    }
+
+    func setAutomatic(_ value: Bool) {
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        remember()
+        state.automatic = value
+        state.paused = false
+    }
+
+    func setPaused(_ value: Bool) {
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        remember()
+        state.paused = value
+    }
+
+    private func remember() {
+        previous = state
+        previousAppearance = nil
+    }
+}
+
+struct HomeFavoritesMenu: View {
+    let display: String?
+    @ObservedObject private var layouts = HomeLayouts.shared
+
+    var body: some View {
+        Menu("Home Layouts", systemImage: "rectangle.3.group") {
+            ForEach(layouts.favorites) { favorite in
+                Button(favorite.name) { layouts.apply(favorite.layout, to: display) }
+            }
+            if layouts.automatic {
+                Button(layouts.paused ? "Resume Automatic Switching" : "Pause Automatic Switching") {
+                    layouts.setPaused(!layouts.paused)
+                }
+            }
+            Button("Home Layout Settings…") { SettingsWindowController.shared.showWindow(section: "HomeLayout") }
+        }
+    }
+}
+
+private struct HomeLayoutLibrary: View {
+    @ObservedObject private var layouts = HomeLayouts.shared
+    @State private var displayID = ""
+    @State private var draft: HomeLayoutConfiguration?
+    @State private var preset: HomePreset = .musicCalendar
+    @State private var favoriteName = ""
+    @State private var imported: SharedHomeLayout?
+    @State private var notice: String?
+    @State private var screenRevision = UUID()
+    @Default(.homeWidgetOrder) private var legacyOrder
+    @Default(.hiddenHomeWidgets) private var hidden
+    @Default(.weatherTilePosition) private var weatherPosition
+    @Default(.showCalendar) private var calendarEnabled
+    @Default(.weatherEnabled) private var weatherEnabled
+    @Default(.weatherOnLiveTab) private var weatherOnLiveTab
+    @Default(.quickActions) private var quickActions
+
+    private var display: String? { displayID.isEmpty ? nil : displayID }
+    private var legacyLayout: HomeLayoutConfiguration {
+        .init(widgets: HomeLayoutPolicy.normalized(legacyOrder, legacyWeatherPosition: weatherPosition.rawValue)
+            .filter { !hidden.contains($0) && ($0 != .calendar || calendarEnabled)
+                && ($0 != .weather || (weatherEnabled && !weatherOnLiveTab))
+                && ($0 != .quickActions || !quickActions.isEmpty) })
+    }
+    private var current: HomeLayoutConfiguration { draft ?? layouts.configured(for: display) ?? legacyLayout }
+    private var previewTitle: String {
+        let widgets = current.widgets.map(\.title) + (current.panel == .none ? [] : [current.panel.title])
+        return widgets.isEmpty ? "No tiles" : widgets.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Picker("Apply to", selection: $displayID) {
+            Text("Default for all displays").tag("")
+            ForEach(NSScreen.screens.compactMap { screen in screen.displayUUID.map { (id: $0, name: screen.localizedName) } },
+                    id: \.id) { screen in
+                Text(screen.name).tag(screen.id)
+            }
+        }
+        .id(screenRevision)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            if !NSScreen.screens.contains(where: { $0.displayUUID == displayID }) { displayID = "" }
+            screenRevision = UUID()
+        }
+        .onChange(of: displayID) { _, _ in draft = nil; imported = nil; notice = nil }
+
+        Menu("Preview a Preset", systemImage: "rectangle.3.group") {
+            ForEach(HomePreset.allCases) { item in
+                Button(item.title) { preset = item; draft = item.layout; imported = nil }
+            }
+        }
+        LabeledContent(draft == nil ? "Saved Layout" : "Preview", value: previewTitle)
+        if draft != nil && !current.widgets.isEmpty {
+            HStack(spacing: 5) {
+                ForEach(current.widgets) { widget in
+                    VStack(spacing: 6) {
+                        Image(systemName: widget.symbol).font(.callout)
+                        Text(widget.title).font(.caption).lineLimit(2)
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .padding(5)
+                    .background(.quaternary, in: .rect(cornerRadius: 8))
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        if let imported {
+            LabeledContent("Shared Theme", value: AppTheme(rawValue: imported.theme)?.title ?? imported.theme)
+            Text("Applying the shared theme changes appearance on all displays.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if current.widgets.contains(.weather) && !weatherEnabled {
+            Button("Configure Weather…") { SettingsWindowController.shared.showWindow(section: "Weather") }
+        }
+        if current.widgets.contains(.calendar) && !calendarEnabled {
+            Button("Enable Calendar Tile") { calendarEnabled = true }
+        }
+
+        DisclosureGroup("Layout Overrides") {
+            ForEach(HomeWidget.allCases) { widget in
+                Toggle(widget.title, isOn: Binding(get: { current.widgets.contains(widget) }, set: { enabled in
+                    modify {
+                        $0.widgets.removeAll { $0 == widget }
+                        if enabled { $0.widgets.append(widget) }
+                    }
+                }))
+                .disabled(current.panel == .clear)
+            }
+
+            if current.widgets.count > 1 {
+                ForEach(current.widgets) { widget in
+                    LabeledContent(widget.title) {
+                        Button("Move Earlier", systemImage: "chevron.up") {
+                            modify { $0.widgets = HomeLayoutPolicy.moved(widget, by: -1, in: $0.widgets) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .disabled(current.widgets.first == widget)
+                        .accessibilityLabel("Move \(widget.title) earlier")
+                        Button("Move Later", systemImage: "chevron.down") {
+                            modify { $0.widgets = HomeLayoutPolicy.moved(widget, by: 1, in: $0.widgets) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .disabled(current.widgets.last == widget)
+                        .accessibilityLabel("Move \(widget.title) later")
+                    }
+                }
+            }
+
+            Picker("Additional panel", selection: Binding(get: { current.panel }, set: { panel in
+                modify { $0.panel = panel; if panel == .clear { $0.widgets.removeAll() } }
+            })) {
+                ForEach(HomeLayoutConfiguration.Panel.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Allow downloads in the Focus activity profile", isOn: Binding(
+                get: { current.allowFocusDownloads },
+                set: { enabled in modify { $0.allowFocusDownloads = enabled } }
+            ))
+            Button("Reset Overrides to \(preset.title)") { draft = preset.layout; imported = nil }
+        }
+        .disclosureGroupStyle(FullWidthDisclosureStyle())
+
+        if draft != nil {
+            HStack {
+                Button("Apply Layout") {
+                    if let imported {
+                        let shared = SharedHomeLayout(version: 1, layout: current,
+                                                      theme: imported.theme, accentHex: imported.accentHex)
+                        layouts.applyShared(shared, to: display)
+                    } else {
+                        layouts.apply(current, to: display)
+                    }
+                    draft = nil; imported = nil
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Discard Preview") { draft = nil; imported = nil }
+            }
+        }
+        if let display, layouts.hasDisplayOverride(display) {
+            Button("Use Default on This Display") { layouts.clear(display); draft = nil; imported = nil }
+        } else if display == nil && layouts.configured(for: nil) != nil {
+            Button("Use Original Home Layout") { layouts.clear(nil); draft = nil; imported = nil }
+        }
+        if layouts.canUndo { Button("Undo Layout Change") { layouts.undo(); draft = nil; imported = nil } }
+
+        DisclosureGroup("Favorites and Sharing") {
+            HStack {
+                TextField("Layout name", text: $favoriteName)
+                Button("Save as Favorite") { layouts.save(current, name: favoriteName); favoriteName = "" }
+                    .disabled(favoriteName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                               || favoriteName.count > 48 || layouts.favorites.count >= 12)
+            }
+            ForEach(layouts.favorites) { favorite in
+                LabeledContent(favorite.name) {
+                    Button("Preview") { draft = favorite.layout; imported = nil }
+                    Button("Remove", role: .destructive) { layouts.remove(favorite.id) }
+                        .accessibilityLabel("Remove \(favorite.name)")
+                }
+            }
+            KeyboardShortcuts.Recorder("Next Favorite Layout", name: .nextHomeLayout)
+            Button("Import Layout…", action: importLayout)
+            Button("Export Layout & Appearance…", action: exportLayout)
+            if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
+        }
+        .disclosureGroupStyle(FullWidthDisclosureStyle())
+
+        Toggle("Switch layouts automatically", isOn: Binding(get: { layouts.automatic }, set: layouts.setAutomatic))
+        if layouts.automatic {
+            Toggle("Pause Automatic Switching", isOn: Binding(get: { layouts.paused }, set: layouts.setPaused))
+            Text("A trusted Windows connection takes priority over AI activity. Display-specific layouts stay in place.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func modify(_ edit: (inout HomeLayoutConfiguration) -> Void) {
+        var value = current
+        edit(&value)
+        draft = value
+    }
+
+    private func importLayout() {
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.begin { result in
+            guard result == .OK, let url = panel.url, WorkspaceAccess.privateToolsAllowed else { return }
+            do {
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard values.isRegularFile == true, (values.fileSize ?? Int.max) <= SharedHomeLayout.maxBytes else {
+                    throw CocoaError(.fileReadTooLarge)
+                }
+                let file = try FileHandle(forReadingFrom: url)
+                defer { try? file.close() }
+                let data = try file.read(upToCount: SharedHomeLayout.maxBytes + 1) ?? Data()
+                let value = try SharedHomeLayout.decode(data, themes: Set(AppTheme.allCases.map(\.rawValue)))
+                draft = value.layout
+                imported = value
+                notice = "Preview the imported layout before applying it."
+            } catch {
+                notice = "Couldn’t read this layout. Choose a Notchscape layout file."
+            }
+        }
+    }
+
+    private func exportLayout() {
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        let value = layouts.shared(current)
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Notchscape-Home.json"
+        panel.begin { result in
+            guard result == .OK, let url = panel.url, WorkspaceAccess.privateToolsAllowed else { return }
+            do {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try encoder.encode(value).write(to: url, options: .atomic)
+                notice = "Exported the layout and appearance."
+            } catch {
+                notice = "Couldn’t save the layout file."
+            }
+        }
+    }
+}
+
 struct HomeLayoutSettings: View {
     @Default(.homeWidgetOrder) private var order
     @Default(.hiddenHomeWidgets) private var hidden
@@ -213,13 +619,8 @@ struct HomeLayoutSettings: View {
     private var widgets: [HomeWidget] { HomeLayoutPolicy.normalized(order, legacyWeatherPosition: legacyWeatherPosition.rawValue) }
 
     var body: some View {
-        Menu {
-            Button("Music Only") { applyPreset([.music]) }
-            Button("Music & Calendar") { applyPreset([.music, .calendar]) }
-            Button("Daily Overview") { applyPreset([.music, .calendar, .weather]) }
-        } label: {
-            Label("Apply a Home Preset", systemImage: "rectangle.3.group")
-        }
+        HomeLayoutLibrary()
+        DisclosureGroup("Original Home Tiles") {
         ForEach(Array(widgets.enumerated()), id: \.element) { index, widget in
             HStack(spacing: 10) {
                 Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
@@ -258,16 +659,8 @@ struct HomeLayoutSettings: View {
         Button("Reset Home layout") { order = []; hidden = [] }
         Text("Drag the handles to reorder tiles, or right-click Home and choose Edit Home to move the tiles directly. Switch a tile off to hide it. Showing Weather here moves it from Live. The arrows are an accessible alternative to dragging.")
             .font(.caption).foregroundStyle(.secondary)
-    }
-
-    private func applyPreset(_ shown: [HomeWidget]) {
-        order = HomeLayoutPolicy.normalized(shown, legacyWeatherPosition: legacyWeatherPosition.rawValue)
-        hidden = Set(HomeWidget.allCases).subtracting(shown)
-        if shown.contains(.calendar) { showCalendar = true }
-        if shown.contains(.weather) {
-            weatherEnabled = true
-            weatherOnLiveTab = false
         }
+        .disclosureGroupStyle(FullWidthDisclosureStyle())
     }
 
     private func visibility(_ widget: HomeWidget) -> Binding<Bool> {
@@ -319,19 +712,17 @@ struct SeasonalThemeSettings: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(theme == look ? Color.accentColor.opacity(0.12) : Color(nsColor: .controlBackgroundColor))
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(theme == look ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08), lineWidth: 1)
+                        .settingsChoiceSurface(selected: theme == look)
+                        .overlay(alignment: .topTrailing) {
+                            if theme == look {
+                                Image(systemName: "checkmark").font(.caption.bold())
+                                    .padding(7).accessibilityHidden(true).allowsHitTesting(false)
+                            }
                         }
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(look.title) theme")
-                    .accessibilityValue(theme == look ? "Selected" : "Not selected")
+                    .accessibilityAddTraits(theme == look ? .isSelected : [])
                 }
             }
 
@@ -470,9 +861,7 @@ struct WhiteHouseThemeSettingsView: View {
                 }
             }
             .padding(9)
-            .background(Color.white.opacity(selected ? 0.08 : 0.025), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(selected ? Color.effectiveAccent : .white.opacity(0.12), lineWidth: selected ? 2 : 1) }
-            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .settingsChoiceSurface(selected: selected, radius: 13)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(scene.title)
@@ -573,9 +962,7 @@ struct StarWarsThemeSettingsView: View {
                                         if variant == character { Image(systemName: "checkmark").font(.caption.weight(.semibold)) }
                                     }
                                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.white.opacity(variant == character ? 0.09 : 0.035), in: RoundedRectangle(cornerRadius: 12))
-                                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(variant == character ? Color(nsColor: character.accentColor).opacity(0.65) : .clear) }
-                                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                                    .settingsChoiceSurface(selected: variant == character, tint: Color(nsColor: character.accentColor))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(variant == character ? [.isSelected] : [])
@@ -760,9 +1147,7 @@ struct CityscapeThemeSettingsView: View {
                 }
             }
             .padding(9)
-            .background(Color.white.opacity(selected ? 0.08 : 0.025), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(selected ? Color.effectiveAccent : .white.opacity(0.12), lineWidth: selected ? 2 : 1) }
-            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .settingsChoiceSurface(selected: selected, radius: 13)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(choice.title)
@@ -786,13 +1171,17 @@ struct PerformanceSettingsSection: View {
     @Default(.performanceMode) private var mode
     @ObservedObject private var performance = AppPerformanceManager.shared
     var body: some View {
-        Section("Performance") {
+        Section {
             Picker("Rendering mode", selection: $mode) {
                 ForEach(AppPerformanceMode.allCases) { Text($0.title).tag($0) }
             }
-            LabeledContent("Currently", value: performance.lowImpact ? "Low impact" : "Balanced")
-            Text("Low impact uses simpler effects and refreshes less often. Automatic adapts to battery power and Low Power Mode. Your Reduce Motion setting is always respected.")
-                .font(.caption).foregroundStyle(.secondary)
+            if mode == .automatic || (mode == .lowImpact) != performance.lowImpact {
+                LabeledContent("Current mode", value: performance.lowImpact ? "Low impact" : "Balanced")
+            }
+        } header: {
+            Text("Performance")
+        } footer: {
+            Text("Low impact simplifies effects and refreshes less often. Automatic adapts to battery power and Low Power Mode. All modes respect Reduce Motion.")
         }
     }
 }

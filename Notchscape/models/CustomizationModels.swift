@@ -494,8 +494,8 @@ enum HomeTileSurfacePolicy {
     /// Transparency affects the background only. Accessibility takes priority.
     static func opacity(style: HomeTileStyle, transparency: Double,
                         reduceTransparency: Bool, increasedContrast: Bool) -> Double {
-        guard style != .original else { return 0 }
         if reduceTransparency || increasedContrast { return 1 }
+        guard style != .original else { return 0 }
         return 1 - boundedTransparency(transparency)
     }
 }
@@ -518,6 +518,105 @@ enum HomeWidget: String, Codable, CaseIterable, Identifiable {
         case .weather: "cloud.sun"
         case .quickActions: "bolt.fill"
         }
+    }
+}
+
+enum HomePreset: String, CaseIterable, Identifiable {
+    case minimal, music, musicCalendar, daily, workday, ai, connected, system, presentation
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .minimal: "Minimal"
+        case .music: "Music Only"
+        case .musicCalendar: "Music & Calendar"
+        case .daily: "Daily Overview"
+        case .workday: "Workday"
+        case .ai: "AI Workspace"
+        case .connected: "Connected Devices"
+        case .system: "System Monitor"
+        case .presentation: "Presentation"
+        }
+    }
+
+    var layout: HomeLayoutConfiguration {
+        switch self {
+        case .minimal: .init(widgets: [.calendar])
+        case .music: .init(widgets: [.music])
+        case .musicCalendar: .init(widgets: [.music, .calendar])
+        case .daily: .init(widgets: [.music, .calendar, .weather])
+        case .workday: .init(widgets: [.calendar, .quickActions])
+        case .ai: .init(widgets: [.calendar, .quickActions], panel: .agents)
+        case .connected: .init(widgets: [], panel: .devices)
+        case .system: .init(widgets: [], panel: .system)
+        case .presentation: .init(widgets: [], panel: .clear)
+        }
+    }
+}
+
+struct HomeLayoutConfiguration: Codable, Equatable {
+    enum Panel: String, Codable, CaseIterable, Identifiable {
+        case none, agents, devices, system, clear
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .none: "None"
+            case .agents: "AI Activity"
+            case .devices: "Computer Connect"
+            case .system: "System Monitor"
+            case .clear: "Clear Home"
+            }
+        }
+    }
+
+    var widgets: [HomeWidget]
+    var panel: Panel = .none
+    var allowFocusDownloads = false
+
+    var valid: Bool {
+        widgets.count <= HomeWidget.allCases.count && Set(widgets).count == widgets.count
+            && (panel != .clear || widgets.isEmpty)
+    }
+
+    static func effective(display: String?, displays: [String: Self], standard: Self?,
+                          automaticEnabled: Bool, windows: Bool, agent: Bool) -> Self? {
+        if let display, let custom = displays[display] { return custom }
+        if automaticEnabled {
+            if windows { return HomePreset.connected.layout }
+            if agent { return HomePreset.ai.layout }
+        }
+        return standard
+    }
+}
+
+struct SavedHomeLayout: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var layout: HomeLayoutConfiguration
+
+    var valid: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 48 && layout.valid
+    }
+}
+
+struct SharedHomeLayout: Codable {
+    let version: Int
+    let layout: HomeLayoutConfiguration
+    let theme: String
+    let accentHex: String?
+
+    static let maxBytes = 8_192
+
+    static func decode(_ data: Data, themes: Set<String>) throws -> Self {
+        guard data.count <= maxBytes else { throw CocoaError(.fileReadTooLarge) }
+        let value = try JSONDecoder().decode(Self.self, from: data)
+        let validAccent = value.accentHex.map { hex in
+            hex.count == 7 && hex.first == "#" && hex.dropFirst().allSatisfy { $0.isASCII && $0.isHexDigit }
+        } ?? true
+        guard value.version == 1, value.layout.valid, themes.contains(value.theme), validAccent else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return value
     }
 }
 
@@ -556,9 +655,14 @@ enum NotchTabLayoutPolicy {
         min(max(0, available), 8 + CGFloat(max(1, count)) * 44)
     }
 
-    static func index(at x: Double, width: Double, count: Int) -> Int? {
+    static func visualIndex(_ index: Int, count: Int, rightToLeft: Bool) -> Int {
+        rightToLeft ? count - 1 - index : index
+    }
+
+    static func index(at x: Double, width: Double, count: Int, rightToLeft: Bool = false) -> Int? {
         guard count > 0, width > 0, x.isFinite, width.isFinite else { return nil }
-        return max(0, min(count - 1, Int(max(0, min(width, x)) / width * Double(count))))
+        let physicalIndex = min(count - 1, Int(max(0, min(width, x)) / width * Double(count)))
+        return visualIndex(physicalIndex, count: count, rightToLeft: rightToLeft)
     }
 }
 

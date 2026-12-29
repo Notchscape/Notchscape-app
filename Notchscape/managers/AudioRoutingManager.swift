@@ -16,24 +16,45 @@ final class AudioRoutingManager: ObservableObject {
     @Published private(set) var canMuteInput = false
     @Published private(set) var preferred: [String] = []
     @Published private(set) var message: String?
+    struct AirPodsActivity: Equatable {
+        let name: String
+        let symbol: String
+    }
+
+    @Published private(set) var airPodsActivity: AirPodsActivity?
+    private var outputListener: AudioObjectPropertyListenerBlock?
+    private var lastOutput: AudioDeviceID?
+    private var bannerTimeout: Task<Void, Never>?
+
+    private static var outputAddress: AudioObjectPropertyAddress {
+        .init(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+
     private var observations = Set<AnyCancellable>()
     private var listener: AudioObjectPropertyListenerBlock?
     private var addresses: [AudioObjectPropertyAddress] = []
     private var muteListener: AudioObjectPropertyListenerBlock?
     private var muteDevice: AudioDeviceID = 0
     private init() {
+        Defaults.publisher(keys: .airPodsActivityEnabled, .liveActivitiesEnabled).receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.configureAirPodsObserver() }.store(in: &observations)
         preferred = Array((UserDefaults.standard.stringArray(forKey: "audio.preferredOutputs") ?? []).filter { $0.count <= 2048 }.prefix(32))
         Defaults.publisher(.preferredAudioRouting).receive(on: RunLoop.main).sink { [weak self] _ in self?.configure() }.store(in: &observations)
         Defaults.publisher(.deviceControlsEnabled).receive(on: RunLoop.main).sink { [weak self] _ in self?.configure() }.store(in: &observations)
         WorkspaceModeManager.shared.$session.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.configure() }.store(in: &observations)
     }
     func stop() {
+        stopAirPodsObserver()
         removeMuteListener()
         if let listener { for var address in addresses { AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener) } }
         listener = nil; addresses = []
     }
     func configure() {
-        stop(); guard Defaults[.deviceControlsEnabled], WorkspaceAccess.privateToolsAllowed else { return }
+        stop()
+        guard WorkspaceAccess.privateToolsAllowed else { return }
+        configureAirPodsObserver()
+        guard Defaults[.deviceControlsEnabled] else { return }
         let block: AudioObjectPropertyListenerBlock = { [weak self] count, pointers in
             let hardwareChanged = (0..<Int(count)).contains { pointers[$0].mSelector == kAudioHardwarePropertyDevices }
             Task { @MainActor in self?.refresh(applyPreference: hardwareChanged) }
@@ -45,6 +66,77 @@ final class AudioRoutingManager: ObservableObject {
         }
         refresh(applyPreference: Defaults[.preferredAudioRouting])
     }
+    private func stopAirPodsObserver() {
+        if let outputListener {
+            var address = Self.outputAddress
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, outputListener)
+        }
+        outputListener = nil
+        lastOutput = nil
+        bannerTimeout?.cancel()
+        airPodsActivity = nil
+    }
+
+    private func configureAirPodsObserver() {
+        stopAirPodsObserver()
+        guard WorkspaceAccess.privateToolsAllowed, Defaults[.airPodsActivityEnabled],
+              Defaults[.liveActivitiesEnabled] else { return }
+        lastOutput = readOutput()
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            Task { @MainActor in self?.outputDidChange() }
+        }
+        var address = Self.outputAddress
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, block) == noErr {
+            outputListener = block
+        }
+    }
+
+    private func readOutput() -> AudioDeviceID? {
+        var address = Self.outputAddress
+        var output: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &output) == noErr,
+              output != 0 else { return nil }
+        return output
+    }
+
+    private func outputDidChange() {
+        guard outputListener != nil, WorkspaceAccess.privateToolsAllowed else { return }
+        let currentOutput = readOutput()
+        guard currentOutput != lastOutput else { return }
+        lastOutput = currentOutput
+        bannerTimeout?.cancel()
+        airPodsActivity = nil
+        guard let output = currentOutput, let activity = Self.airPodsOutput(output) else { return }
+        airPodsActivity = activity
+        bannerTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            self?.airPodsActivity = nil
+        }
+    }
+
+    nonisolated static func airPodsOutput(_ output: AudioDeviceID) -> AirPodsActivity? {
+        func metadataAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+            .init(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        }
+        func string(_ selector: AudioObjectPropertySelector) -> String? {
+            var address = metadataAddress(selector)
+            var value: Unmanaged<CFString>?
+            var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(output, &address, 0, nil, &size, &value) == noErr else { return nil }
+            return value?.takeRetainedValue() as String?
+        }
+        var address = metadataAddress(kAudioDevicePropertyTransportType)
+        var transport: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(output, &address, 0, nil, &size, &transport) == noErr,
+              let name = string(kAudioObjectPropertyName),
+              let symbol = AirPodsActivityPolicy.symbol(name: name, model: string(kAudioObjectPropertyModelName),
+                  bluetooth: transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE)
+        else { return nil }
+        return .init(name: name, symbol: symbol)
+    }
+
     func refresh(applyPreference: Bool = false) {
         guard Defaults[.deviceControlsEnabled], WorkspaceAccess.privateToolsAllowed else { return }
         let system = AudioObjectID(kAudioObjectSystemObject)

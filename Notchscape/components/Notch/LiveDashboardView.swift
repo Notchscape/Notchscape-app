@@ -86,23 +86,29 @@ struct LiveDashboardView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Spacer()
-                if usageEnabled {
-                    Button {
-                        AgentUsageWindowController.shared.show()
-                    } label: {
-                        Image(systemName: "arrow.up.right")
-                            .frame(width: 16, height: 16)
+                NotchGlassControlGroup {
+                    HStack(spacing: 8) {
+                        if usageEnabled {
+                            Button {
+                                AgentUsageWindowController.shared.show()
+                            } label: {
+                                Image(systemName: "chart.pie")
+                                    .frame(width: 16, height: 16)
+                            }
+                            .notchGlassButton(circular: true, diameter: 28)
+                            .help("Open AI Usage")
+                            .accessibilityLabel("Open AI Usage")
+                        }
+                        Button(showingHistory ? "Current" : "History") { showingHistory.toggle() }
+                            .font(.callout).notchGlassButton()
+                            .accessibilityLabel(showingHistory ? "Show current AI activity" : "Show AI activity history")
                     }
-                    .controlSize(.mini)
-                    .notchGlassButton(circular: true)
-                    .help("Open AI Usage")
-                    .accessibilityLabel("Open AI Usage")
                 }
-                Button(showingHistory ? "Current" : "History") { showingHistory.toggle() }
-                    .font(.caption).controlSize(.small).notchGlassButton()
-                    .accessibilityLabel(showingHistory ? "Show current AI activity" : "Show AI activity history")
             }
             content()
+                .transition(.opacity)
+                .animation(NotchscapeMotion.feedback, value: showingHistory)
+                .respectsNotchscapeMotionPreference()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)

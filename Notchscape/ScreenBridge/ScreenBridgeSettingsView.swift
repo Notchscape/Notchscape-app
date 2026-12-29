@@ -1,6 +1,20 @@
 import SwiftUI
 import Defaults
 
+private extension ScreenBridgeManager {
+    var connectionHeading: String {
+        connected ? "Connected" : connecting ? "Connecting…" : "Not connected"
+    }
+
+    var connectionDetail: String {
+        if status == connectionHeading { return "" }
+        let prefix = connectionHeading + " · "
+        guard status.hasPrefix(prefix) else { return status }
+        let detail = status.dropFirst(prefix.count)
+        return detail.prefix(1).uppercased() + detail.dropFirst()
+    }
+}
+
 struct ScreenBridgeSettingsView: View {
     @ObservedObject private var bridge = ScreenBridgeManager.shared
     @Default(.showComputerConnectTab) private var showComputerConnectTab
@@ -11,12 +25,19 @@ struct ScreenBridgeSettingsView: View {
         Form {
             Section {
                 Toggle("Show Computer Connect in the notch", isOn: $showComputerConnectTab)
-                LabeledContent("Connection", value: bridge.connected ? "Connected" : bridge.connecting ? "Connecting…" : "Off")
-                Text(bridge.status).foregroundStyle(.secondary).accessibilityLabel("Connection status: \(bridge.status)")
+                LabeledContent("Connection", value: bridge.connectionHeading)
+                    .contentTransition(.opacity)
+                    .animation(NotchscapeMotion.feedback, value: bridge.connected)
+                    .animation(NotchscapeMotion.feedback, value: bridge.connecting)
+                    .respectsNotchscapeMotionPreference()
+                if !bridge.connectionDetail.isEmpty {
+                    Text(bridge.connectionDetail).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("Connection status: \(bridge.status)")
+                }
             } header: { Text("Computer Connect") } footer: {
                 Text("Use one mouse and keyboard across your Mac and a Windows PC. Connect only to a computer you trust. Discovery does not authorize remote control.")
             }
-            SBPresentationSettings(bridge: bridge, presentation: bridge.presentation)
             Section {
                 TextField("Windows address", text: $bridge.host, prompt: Text("IP address or computer name"))
                     .textContentType(.none)
@@ -39,19 +60,33 @@ struct ScreenBridgeSettingsView: View {
                     if bridge.connected { Button("Return Control to Mac") { bridge.returnControl() } }
                 }
             } header: { Text("Pair Your Computers") } footer: {
-                Text("Open the Windows ScreenBridge companion and use its current address and code. Pair once with the code; a separate trusted credential is saved in Keychain. Leave the code blank when reconnecting to the same address. Clipboard sharing is optional and must be enabled on both computers.")
+                Text("Enter the address and code shown in ScreenBridge on Windows. After pairing, this Mac saves the connection in Keychain. Leave the code blank to reconnect to the same address.")
             }
+            SBPresentationSettings(bridge: bridge, presentation: bridge.presentation)
             Section {
                 ForEach(bridge.connectedPeers,id:\.self) { address in
                     HStack {
                         Label(address,systemImage:address==bridge.host ? "desktopcomputer" : "desktopcomputer.and.arrow.down").lineLimit(1)
                         Spacer()
-                        if address==bridge.host {Text("Active").foregroundStyle(.green)}
-                        else {Button("Switch"){bridge.activateComputer(address)};Button("Remove"){bridge.removeComputer(address)}}
+                        if address==bridge.host {Label("Active",systemImage:"checkmark.circle.fill").foregroundStyle(.green)}
+                        else {
+                            Button("Switch"){bridge.activateComputer(address)}.buttonStyle(.bordered)
+                            Button("Remove", systemImage: "minus.circle") { bridge.removeComputer(address) }
+                                .labelStyle(.iconOnly)
+                                .accessibilityLabel("Remove \(address)")
+                                .help("Remove \(address)")
+                        }
                     }
                 }
-                ForEach(bridge.pendingPeers,id:\.self){address in
-                    HStack{Text(address);Spacer();ProgressView().controlSize(.small);Button("Cancel"){bridge.removeComputer(address)}}
+                ForEach(bridge.pendingPeers, id: \.self) { address in
+                    HStack {
+                        Text(address).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        ProgressView().controlSize(.small).accessibilityLabel("Connecting to \(address)")
+                        Button("Cancel") { bridge.removeComputer(address) }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Cancel connection to \(address)")
+                    }
                 }
                 TextField("Additional Windows address",text:$bridge.additionalHost)
                 SecureField("Pairing code (if needed)",text:$bridge.additionalCode)
@@ -93,12 +128,13 @@ struct ScreenBridgeSettingsView: View {
                     HStack {
                         Label("Drag \(name) across screen",systemImage:"hand.draw")
                             .lineLimit(1).padding(9)
-                            .background(.white.opacity(0.12),in:RoundedRectangle(cornerRadius:8))
+                            .background(Color(nsColor: .controlBackgroundColor),in:RoundedRectangle(cornerRadius:8, style: .continuous))
                             .contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance:1).onChanged{_ in
                                 if !armingFileDrag {armingFileDrag=true;bridge.armFileDrag()}
                             }.onEnded{_ in armingFileDrag=false})
                             .help("Hold this handle, move through the configured edge, then release on Windows.")
+                            .accessibilityLabel("Drag \(name) across the configured screen edge to send it to Windows")
                         Button("Cancel"){bridge.cancelPreparedDrag()}
                     }
                 }
@@ -212,9 +248,11 @@ struct ScreenBridgeSettingsView: View {
 @MainActor
 struct ComputerConnectNotchView: View {
     @ObservedObject private var bridge = ScreenBridgeManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private var heading: String {
-        bridge.connected ? "Connected" : bridge.connecting ? "Connecting…" : "Not connected"
+    private var detail: String {
+        [bridge.connectionDetail, bridge.windowsMetrics].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private var statusColor: Color {
         bridge.connected ? .green : bridge.connecting ? .orange : .secondary
@@ -242,14 +280,25 @@ struct ComputerConnectNotchView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Computer Connect").font(.headline)
                     HStack(spacing: 5) {
-                        Circle().fill(statusColor).frame(width: 7, height: 7)
-                        Text(heading).font(.caption.weight(.medium))
+                        Circle().fill(statusColor).frame(width: 7, height: 7).accessibilityHidden(true)
+                        Text(bridge.connectionHeading).font(.callout.weight(.medium))
                         if !bridge.host.isEmpty {
-                            Text("· " + bridge.host).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text("· " + bridge.host).font(.callout).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle).help(bridge.host)
                         }
                     }
                 }
                 Spacer(minLength: 4)
+                if !bridge.notices.isEmpty {
+                    let count = bridge.notices.count
+                    Button { SettingsWindowController.shared.showWindow(section: "ScreenBridge") } label: {
+                        Label("\(count)", systemImage: "bell").monospacedDigit()
+                    }
+                    .notchGlassButton(brighter: true)
+                    .accessibilityLabel(count == 1 ? "One Windows notification" : "\(count) Windows notifications")
+                    .accessibilityHint("Opens Computer Connect settings to review received notifications.")
+                    .help("Review Windows notifications")
+                }
                 Button { SettingsWindowController.shared.showWindow(section: "ScreenBridge") } label: {
                     Image(systemName: "gearshape").font(.system(size: 15, weight: .medium))
                 }
@@ -261,28 +310,25 @@ struct ComputerConnectNotchView: View {
                 Label("Mac", systemImage: "laptopcomputer").frame(maxWidth: .infinity)
                 Image(systemName: bridge.connected ? "arrow.left.arrow.right" : "link")
                     .foregroundStyle(bridge.connected ? .green : .secondary)
+                    .accessibilityHidden(true)
                 Label("Windows", systemImage: "desktopcomputer").frame(maxWidth: .infinity)
             }
             .font(.callout.weight(.medium))
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
-            Text(bridge.windowsMetrics.isEmpty ? bridge.status : bridge.windowsMetrics + " · " + bridge.status)
-                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if bridge.sharingPresentation {
-                Button("End Screen Sharing", systemImage: "rectangle.on.rectangle.slash") {
-                    bridge.presentation.stopAll(notify: true)
-                }
-                .buttonStyle(.bordered)
-            }
-            if !bridge.notices.isEmpty {
-                Button {SettingsWindowController.shared.showWindow(section:"ScreenBridge")} label:{Label("\(bridge.notices.count) Windows notifications",systemImage:"bell")}
-                    .notchGlassButton(brighter:true)
+            .background(
+                reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.quaternary),
+                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            )
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(detail)
             }
             NotchGlassControlGroup {
               HStack(spacing: 8) {
                 if bridge.connected {
-                    Button("Return control") { bridge.returnControl() }.notchGlassButton(brighter: true)
+                    Button("Return Control") { bridge.returnControl() }.notchGlassButton(brighter: true)
                     Button("Disconnect") { bridge.disconnect() }.notchGlassButton(brighter: true)
                     if bridge.fileSharing && bridge.peerFiles {
                         Button { bridge.chooseFile() } label: { Image(systemName:"paperclip") }
@@ -303,12 +349,23 @@ struct ComputerConnectNotchView: View {
                     }.notchGlassButton(brighter: true)
                 }
                 Spacer(minLength: 0)
+                if bridge.sharingPresentation {
+                    Button("End Screen Sharing", systemImage: "rectangle.on.rectangle.slash") {
+                        bridge.presentation.stopAll(notify: true)
+                    }
+                    .buttonStyle(.bordered)
+                }
               }
             }
-            .controlSize(.small)
-            .font(.system(size: 12, weight: .medium))
+            .controlSize(.regular)
+            .font(.body.weight(.medium))
         }
         .padding(.horizontal, 10).padding(.bottom, 3)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(reduceMotion ? nil : NotchscapeMotion.feedback, value: bridge.connected)
+        .animation(reduceMotion ? nil : NotchscapeMotion.feedback, value: bridge.connecting)
+        .respectsNotchscapeMotionPreference()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Computer Connect controls")
     }
 }

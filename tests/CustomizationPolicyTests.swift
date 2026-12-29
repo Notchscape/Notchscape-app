@@ -257,6 +257,9 @@ struct CustomizationPolicyTests {
             check(NotchTabLayoutPolicy.index(at: 1000, width: 134, count: count) == count - 1, "Drag clamps after the last tab")
         }
         check(NotchTabLayoutPolicy.index(at: .nan, width: 134, count: 5) == nil, "Invalid drag coordinate rejected")
+        check(NotchTabLayoutPolicy.index(at: 2, width: 150, count: 5, rightToLeft: true) == 4, "Right-to-left drag selects the last logical tab at the left edge")
+        check(NotchTabLayoutPolicy.index(at: 148, width: 150, count: 5, rightToLeft: true) == 0, "Right-to-left drag selects the first logical tab at the right edge")
+        check(NotchTabLayoutPolicy.visualIndex(1, count: 5, rightToLeft: true) == 3, "Right-to-left indicator mirrors the logical position")
         check(NotchTabLayoutPolicy.trackWidth(available: 300, count: 5) == 228, "five pages have room for larger targets")
         check(NotchTabLayoutPolicy.trackWidth(available: 182, count: 5) == 182, "the switcher fits its lane beside the notch")
         check(NotchTabLayoutPolicy.trackWidth(available: 300, count: 3) == 140, "three pages fill a compact track")
@@ -370,12 +373,45 @@ struct CustomizationPolicyTests {
             let bounded = HomeTileSurfacePolicy.boundedTransparency(input)
             check(bounded.isFinite && (0...1).contains(bounded), "Persisted transparency stays finite and bounded")
             check(HomeTileSurfacePolicy.opacity(style: .original, transparency: input, reduceTransparency: false, increasedContrast: false) == 0, "Original never draws the new surface")
+            check(HomeTileSurfacePolicy.opacity(style: .original, transparency: input, reduceTransparency: true, increasedContrast: false) == 1, "Reduce Transparency protects text over artwork in Original")
+            check(HomeTileSurfacePolicy.opacity(style: .original, transparency: input, reduceTransparency: false, increasedContrast: true) == 1, "Increase Contrast provides a solid surface in Original")
             check(HomeTileSurfacePolicy.opacity(style: .native, transparency: input, reduceTransparency: true, increasedContrast: false) == 1, "Reduce Transparency overrides the cosmetic slider")
             check(HomeTileSurfacePolicy.opacity(style: .native, transparency: input, reduceTransparency: false, increasedContrast: true) == 1, "Increase Contrast overrides the cosmetic slider")
         }
         check(HomeTileSurfacePolicy.opacity(style: .native, transparency: 0.4, reduceTransparency: false, increasedContrast: false) == 0.6, "Transparency fades only the surface")
         check(HomeTileSurfacePolicy.opacity(style: .native, transparency: 1, reduceTransparency: false, increasedContrast: false) == 0, "Full transparency reveals the scene")
         check(HomeTileSurfacePolicy.opacity(style: .native, transparency: 0, reduceTransparency: false, increasedContrast: false) == 1, "Zero transparency retains the refined material")
+        check(HomePreset.allCases.allSatisfy { $0.layout.valid }, "All built-in Home presets are valid")
+        let minimalHome = HomePreset.minimal.layout
+        let displayHomes = ["external": HomePreset.presentation.layout]
+        func resolvedHome(display: String? = nil, auto: Bool = true, windows: Bool = false, agent: Bool = false) -> HomeLayoutConfiguration? {
+            HomeLayoutConfiguration.effective(display: display, displays: displayHomes, standard: minimalHome,
+                                              automaticEnabled: auto, windows: windows, agent: agent)
+        }
+        check(resolvedHome(display: "external", windows: true, agent: true) == displayHomes["external"],
+              "A display override beats automatic layouts")
+        check(resolvedHome(windows: true, agent: true) == HomePreset.connected.layout, "Windows wins when both rules match")
+        check(resolvedHome(agent: true) == HomePreset.ai.layout, "AI rule applies when no trusted Windows PC is connected")
+        check(resolvedHome(auto: false, windows: true, agent: true) == minimalHome, "Pause preserves the chosen layout")
+        check(resolvedHome() == minimalHome, "The original choice returns when triggers end")
+        let sharedHome = SharedHomeLayout(version: 1, layout: minimalHome, theme: "system", accentHex: "#AB1290")
+        let sharedBytes = try! JSONEncoder().encode(sharedHome)
+        check((try! SharedHomeLayout.decode(sharedBytes, themes: ["system"])).layout == minimalHome,
+              "The layout and appearance round trip through the share format")
+        let sharedObject = try! JSONSerialization.jsonObject(with: sharedBytes) as! [String: Any]
+        check(Set(sharedObject.keys) == ["version", "layout", "theme", "accentHex"],
+              "Shared layouts omit display identifiers, favorites, and live data")
+        for invalid in [
+            SharedHomeLayout(version: 3, layout: minimalHome, theme: "system", accentHex: nil),
+            SharedHomeLayout(version: 1, layout: .init(widgets: [.music, .music]), theme: "system", accentHex: nil),
+            SharedHomeLayout(version: 1, layout: minimalHome, theme: "unknown", accentHex: nil),
+            SharedHomeLayout(version: 1, layout: minimalHome, theme: "system", accentHex: "red")
+        ] {
+            check((try? SharedHomeLayout.decode(try! JSONEncoder().encode(invalid), themes: ["system"])) == nil,
+                  "Unsupported or malformed shared layouts are rejected")
+        }
+        check((try? SharedHomeLayout.decode(Data(repeating: 0, count: SharedHomeLayout.maxBytes + 1),
+                                            themes: ["system"])) == nil, "Shared file size is bounded")
         print("Passed \(count) customization policy checks")
     }
 }

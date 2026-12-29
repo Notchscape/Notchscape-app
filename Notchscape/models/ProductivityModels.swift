@@ -354,3 +354,14 @@ enum DeviceBatteryPolicy {
         return result
     }
 }
+
+enum AirPodsActivityPolicy {
+    static func symbol(name: String, model: String?, bluetooth: Bool) -> String? {
+        guard bluetooth else { return nil }
+        let description = "\(model ?? "") \(name)".lowercased()
+        guard description.contains("airpods") else { return nil }
+        if description.contains("airpods max") { return "airpodsmax" }
+        if description.contains("airpods pro") { return "airpodspro" }
+        return "airpods"
+    }
+}

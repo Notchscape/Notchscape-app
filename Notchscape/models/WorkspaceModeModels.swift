@@ -98,6 +98,24 @@ enum PresentationAppHidingPolicy {
     }
 }
 
+enum AppActivationLockPolicy {
+    private static let excludedIdentifiers = Set(
+        PresentationAppHidingPolicy.excludedBundleIdentifiers.map { $0.lowercased() }
+    ).union(["com.apple.finder", "com.apple.systempreferences", "com.apple.systemsettings"])
+
+    static func canProtect(_ identifier: String, ownBundleIdentifier: String?) -> Bool {
+        let normalized = identifier.lowercased()
+        return !normalized.isEmpty && normalized == normalized.trimmingCharacters(in: .whitespacesAndNewlines)
+            && normalized != ownBundleIdentifier?.lowercased()
+            && !excludedIdentifiers.contains(normalized)
+    }
+
+    static func canReopen(authenticated: Bool, sameRequest: Bool, desktopUnlocked: Bool,
+                          protectionEnabled: Bool, appStillProtected: Bool, appRunning: Bool) -> Bool {
+        authenticated && sameRequest && desktopUnlocked && protectionEnabled && appStillProtected && appRunning
+    }
+}
+
 struct WorkspaceModeProfile: Codable, Identifiable {
     static let maximumCount = 12
     let id: UUID

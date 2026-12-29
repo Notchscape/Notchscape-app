@@ -77,8 +77,8 @@ enum SettingsTourChapter: String, CaseIterable, Identifiable {
             .init(sectionID: "Shortcuts", summary: "Choose keyboard shortcuts for the actions you use often.", suggestion: "Start with one or two shortcuts you will remember.")
         ]
         case .yourMac: [
-            .init(sectionID: "HomeAssistant", summary: "Choose lights, scenes, sensors and thermostat controls for the notch.", suggestion: "Enter your HTTPS server and a token, then select the entity IDs you want to use."),
-            .init(sectionID: "System", summary: "Optionally show CPU, memory, storage and thermal information in the System tab.", suggestion: "Stats refresh while that tab is visible. Fan monitoring doesn't override Apple's cooling."),
+            .init(sectionID: "HomeAssistant", summary: "Control lights, scenes and thermostats from the notch.", suggestion: "Add your server address and token. Notchscape finds devices and rooms automatically. Select the star on a device to add it to Favorites."),
+            .init(sectionID: "System", summary: "Show CPU, memory, storage and thermal information in the System tab.", suggestion: "Open the System tab for live readings. macOS manages cooling automatically."),
             .init(sectionID: "Battery", summary: "Choose the original or enhanced battery display, percentage and optional alerts.", suggestion: "The original display remains available if you prefer the simpler look.")
         ]
         case .privacyAndHelp: [
@@ -86,7 +86,7 @@ enum SettingsTourChapter: String, CaseIterable, Identifiable {
             .init(sectionID: "FaceUnlock", summary: "Optional webcam recognition with an encrypted local vault and an automatic on/off control.", suggestion: "Leave it off unless you want it. A regular webcam does not provide Touch ID security; setup and system authentication are separate choices."),
             .init(sectionID: "Advanced", summary: "Find optional experimental controls and troubleshooting settings.", suggestion: "You can leave these unchanged to get started."),
             .init(sectionID: "About", summary: "Check your version and updates, or find help, source and legal information.", suggestion: "Replay this tour from General settings or the Help menu whenever you like."),
-            .init(sectionID: "Account", summary: "Manage an optional account and supported appearance sync.", suggestion: "An account is never required to use Notchscape.")
+            .init(sectionID: "Account", summary: "Sign in to save and restore supported settings across Macs.", suggestion: "You can use Notchscape without an account. Sign in later to turn on sync.")
         ]
         }
         return all.filter { accountsEnabled || $0.sectionID != "Account" }

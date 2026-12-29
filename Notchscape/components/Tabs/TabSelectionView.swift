@@ -27,7 +27,9 @@ struct TabSelectionView: View {
     @ObservedObject private var performance = AppPerformanceManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.layoutDirection) private var layoutDirection
     @ObservedObject var coordinator = NotchscapeCoordinator.shared
     @Default(.systemDashboardEnabled) private var systemDashboardEnabled
     @Default(.showToolsTab) private var showToolsTab
@@ -45,7 +47,10 @@ struct TabSelectionView: View {
     private var cellWidth: CGFloat { max(0, trackWidth - 2 * trackInset) / CGFloat(tabs.count) }
     private var selectedIndex: Int { tabs.firstIndex(where: { $0.view == coordinator.currentView }) ?? 0 }
     private var allowsPillMotion: Bool { !reduceMotion && !performance.suppressAnimations }
-    private var isLifted: Bool { dragX != nil && allowsPillMotion }
+    private var selectedVisualIndex: Int {
+        NotchTabLayoutPolicy.visualIndex(selectedIndex, count: tabs.count, rightToLeft: layoutDirection == .rightToLeft)
+    }
+    private var isLifted: Bool { dragX != nil && allowsPillMotion && !rendering.usesOpaqueSurfaces }
     private var glassVisibility: Double { 1 - HomeTileSurfacePolicy.boundedTransparency(transparency) }
     private var bubbleHeight: CGFloat { trackHeight - 2 * trackInset }
     private var iconGlide: Animation? {
@@ -57,7 +62,7 @@ struct TabSelectionView: View {
         if let dragX {
             return min(max(firstCenter, dragX), max(firstCenter, trackWidth - firstCenter))
         }
-        return firstCenter + CGFloat(selectedIndex) * cellWidth
+        return firstCenter + CGFloat(selectedVisualIndex) * cellWidth
     }
     private var rendering: GlassPresentationPolicy {
         let native: Bool
@@ -104,7 +109,7 @@ struct TabSelectionView: View {
             DragGesture(minimumDistance: 2, coordinateSpace: .local)
                 .updating($dragActive) { _, active, _ in active = true }
                 .onChanged { value in
-                    let center = trackInset + (CGFloat(selectedIndex) + 0.5) * cellWidth
+                    let center = trackInset + (CGFloat(selectedVisualIndex) + 0.5) * cellWidth
                     let grabOffset = value.startLocation.x - center
                     dragX = abs(grabOffset) <= cellWidth / 2
                         ? center + value.translation.width : value.location.x
@@ -190,6 +195,7 @@ struct TabSelectionView: View {
                     }
                 }
             }
+            .environment(\.layoutDirection, .leftToRight)
             .transaction { $0.animation = nil }
             .onChange(of: target) { previous, next in
                 let now = ProcessInfo.processInfo.systemUptime
@@ -243,11 +249,6 @@ struct TabSelectionView: View {
                     let selectedIcon = allTabs.first { $0.view == coordinator.currentView }?.icon
                     Image(systemName: selected ? (selectedIcon ?? tab.icon) : tab.icon)
                         .frame(width: max(0, cellWidth - 4), height: trackHeight - 6)
-                        .background {
-                            if !selected {
-                                Color.clear.notchGlassSurface(in: Capsule(), tint: .white, tintStrength: 0.10)
-                            }
-                        }
                         .frame(width: cellWidth, height: trackHeight)
                         .contentShape(.interaction, Rectangle())
                 }
@@ -261,13 +262,14 @@ struct TabSelectionView: View {
                     .buttonStyle(NotchPressFeedback())
             }
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(.system(size: 13, weight: highlighted && differentiateWithoutColor ? .heavy : .semibold))
         .foregroundStyle(.white.opacity(highlighted || rendering.usesOpaqueSurfaces ? 1 : 0.78))
         .animation(iconGlide, value: highlighted)
     }
 
     private func pageIndex(at x: CGFloat) -> Int? {
-        NotchTabLayoutPolicy.index(at: Double(x - trackInset), width: Double(trackWidth - 2 * trackInset), count: tabs.count)
+        NotchTabLayoutPolicy.index(at: Double(x - trackInset), width: Double(trackWidth - 2 * trackInset),
+                                   count: tabs.count, rightToLeft: layoutDirection == .rightToLeft)
     }
 
     private func select(at x: CGFloat) {

@@ -203,6 +203,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var isPreviewingLockedHome = false
     private var notchPointerMonitors: [Any] = []
     private let menuBarOverflowRouter = MenuBarOverflowClickRouter()
+    private var menuBarUtilityObservation: AnyCancellable?
 
     private var notchWindowModels: [(NSWindow, NotchscapeViewModel)] {
         var pairs = windows.compactMap { id, window -> (NSWindow, NotchscapeViewModel)? in
@@ -266,6 +267,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        SystemHUDSuppressionPreview.shared.stop()
+        AppLockManager.shared.cancel()
+        menuBarUtilityObservation?.cancel()
         menuBarOverflowRouter.stop()
         notchPointerMonitors.forEach(NSEvent.removeMonitor)
         notchPointerMonitors.removeAll()
@@ -280,6 +284,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         unlockTransitionTask?.cancel()
         lockPreviewTask?.cancel()
         NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let observer = screenLockedObserver {
             DistributedNotificationCenter.default().removeObserver(observer)
             screenLockedObserver = nil
@@ -297,6 +302,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func onScreenLocked(_ notification: Notification) {
         isScreenLocked = true
+        SystemHUDSuppressionPreview.shared.stop()
+        AppLockManager.shared.cancel()
         menuBarOverflowRouter.stop()
         LocalToolsManager.shared.setLocked(true)
         DownloadWatcher.shared.setLocked(true)
@@ -610,6 +617,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor
+    private func updateHeaderClearance(for model: NotchscapeViewModel, on screen: NSScreen) {
+        model.updateHeaderClearance(NotchHeaderLayoutPolicy.menuBarClearance(
+            bartenderRunning: MenuBarOverflowClickRouter.bartenderRunning,
+            reservedTop: screen.frame.maxY - screen.visibleFrame.maxY,
+            safeTop: screen.safeAreaInsets.top, statusThickness: NSStatusBar.system.thickness,
+            windowInset: model.menuBarRevealInset))
+    }
+
+    @MainActor
+    private func refreshHeaderClearances() {
+        for (window, model) in notchWindowModels {
+            guard let screen = window.screen else { continue }
+            updateHeaderClearance(for: model, on: screen)
+        }
+        updateNotchPointerLevels()
+    }
+
+    @MainActor
     private func positionWindow(_ window: NSWindow, on screen: NSScreen,
                                 model: NotchscapeViewModel, changeAlpha: Bool = false, animateReveal: Bool = false) {
         if changeAlpha && !window.isVisible {
@@ -628,6 +653,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             && !isPreviewingLockedHome && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             && !AppPerformanceManager.shared.suppressAnimations
         model.menuBarRevealInset = inset
+        updateHeaderClearance(for: model, on: screen)
         let origin = NSPoint(x: screenFrame.midX - window.frame.width / 2,
                              y: screenFrame.maxY - window.frame.height - inset)
         if !slide && model.isMenuBarTransitioning && model.menuBarTransitionDestination == origin {
@@ -664,6 +690,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         AppPresentationManager.shared.start()
+        AppLockManager.shared.start()
         InstallationCount.shared.start()
         ScreenBridgeManager.shared.connectAtLaunchIfEnabled()
         menuBarOverflowRouter.onOverflowChange = { [weak self] _, expanded in
@@ -689,6 +716,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard Defaults[.clipboardHistoryEnabled] else { return }
             NotchToolsWindowController.shared.show(.clipboard)
         }
+        KeyboardShortcuts.onKeyUp(for: .nextHomeLayout) {
+            let point = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+            HomeLayouts.shared.cycleFavorites(display: screen?.displayUUID)
+        }
         KeyboardShortcuts.onKeyUp(for: .startPresentationMode) { [weak self] in
             guard let self, !self.isScreenLocked, !self.isPreviewingLockedHome, WorkspaceAccess.unlocked else { return }
             WorkspaceModeManager.shared.startPresentation()
@@ -708,6 +740,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         AppleNotesSyncManager.shared.setLocked(isScreenLocked)
         DeviceControlsManager.shared.start()
         _ = AudioRoutingManager.shared
+        if ProcessInfo.processInfo.arguments.contains("--try-system-hud-suppression") {
+            SystemHUDSuppressionPreview.shared.start()
+        }
         MenuBarModulesController.shared.start()
         DockWorkspaceManager.shared.start()
         DockWidgetManager.shared.start()
@@ -780,6 +815,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self,
             selector: #selector(recoverHUDIfNeeded(_:)),
             name: NSWorkspace.didWakeNotification, object: nil)
+        // Menu-bar apps marked LSUIElement don't post workspace launch/quit
+        // notifications. Observe their presence without polling on mouse moves.
+        menuBarUtilityObservation = NSWorkspace.shared.publisher(for: \.runningApplications)
+            .map { apps in apps.contains { $0.bundleIdentifier == MenuBarOverflowClickRouter.bartenderID && !$0.isTerminated } }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] running in
+                guard let self else { return }
+                if !running { menuBarOverflowRouter.stop() }
+                refreshHeaderClearances()
+            }
 
         NotificationCenter.default.addObserver(
             self,
@@ -977,6 +1023,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.adjustWindowPosition()
                 self?.setupDragDetectors()
             }
+        } else {
+            // A menu-bar height change need not change the display frame.
+            refreshHeaderClearances()
         }
     }
 

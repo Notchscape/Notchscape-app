@@ -139,9 +139,14 @@ class PresentationIntegrationTests(unittest.TestCase):
 
     def test_header_inset_is_shared_by_notched_and_notchless_layouts(self):
         source = (ROOT / "Notchscape/ContentView.swift").read_text()
-        self.assertIn(".padding(.top, NotchHeaderMetrics.topInset)", source)
+        self.assertIn(".padding(.top, NotchHeaderMetrics.topInset + vm.headerClearance)", source)
         self.assertIn("NotchHeaderLayoutPolicy.rowHeight(", source)
         self.assertNotIn(".padding(.top, sportsUsesPhysicalNotchLayout ? 0 : 8)", source)
+        header = (ROOT / "Notchscape/components/Notch/NotchscapeHeader.swift").read_text()
+        self.assertIn("coverOffset(clearance: vm.headerClearance)", header)
+        model = (ROOT / "Notchscape/models/NotchscapeViewModel.swift").read_text()
+        self.assertIn("let expandedSize = vm.expandedNotchSize", source)
+        self.assertIn("headerClearance: headerClearance", model)
         workflow = (ROOT / ".github/workflows/cicd.yml").read_text()
         self.assertIn("tests/AppPresentationPolicyTests.swift", workflow)
 

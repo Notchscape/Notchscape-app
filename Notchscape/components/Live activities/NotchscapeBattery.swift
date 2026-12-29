@@ -13,6 +13,7 @@ struct BatteryView: View {
     var isForNotification: Bool
 
     var icon: String = "battery.0"
+    var ink: Color = .white
 
     /// Determines the icon to display when charging.
     var iconStatus: String {
@@ -36,7 +37,7 @@ struct BatteryView: View {
         } else if isCharging || isPluggedIn || levelBattery == 100 {
             return .green
         } else {
-            return .white
+            return ink
         }
     }
 
@@ -47,7 +48,7 @@ struct BatteryView: View {
                 .resizable()
                 .fontWeight(.thin)
                 .aspectRatio(contentMode: .fit)
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundStyle(ink.opacity(0.55))
                 .frame(
                     width: batteryWidth + 1
                 )
@@ -77,22 +78,13 @@ struct BatteryView: View {
     }
 }
 
-struct ScaleButtonStyle: ButtonStyle {
-    @ObservedObject private var performance = AppPerformanceManager.shared
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(performance.suppressAnimations ? 1 : configuration.isPressed ? 0.95 : 1)
-            .animation(performance.suppressAnimations ? nil : NotchscapeMotion.feedback, value: configuration.isPressed)
-    }
-}
-
 /// A view that displays detailed battery information and settings.
 struct BatteryMenuView: View {
     
     var isPluggedIn: Bool
     var isCharging: Bool
     var levelBattery: Float
-    var maxCapacity: Float
+    var isFullyCharged: Bool
     var timeToFullCharge: Int
     var isInLowPowerMode: Bool
     var onDismiss: () -> Void
@@ -100,65 +92,37 @@ struct BatteryMenuView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-
+        let reading = BatteryReading(level: Double(levelBattery), pluggedIn: isPluggedIn,
+                                     charging: isCharging, fullyCharged: isFullyCharged)
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Battery Status")
-                    .font(.headline)
-                    .fontWeight(.semibold)
                 Spacer()
-                Text("\(Int(levelBattery))%")
-                    .font(.headline)
-                    .fontWeight(.semibold)
+                Text("\(Int(levelBattery))%").monospacedDigit()
             }
-            
-            VStack(alignment: .leading, spacing: 8) {
-                if !isPluggedIn && !isCharging {
-                    Label("On battery", systemImage: "battery.100percent")
-                        .font(.subheadline)
+            .font(.headline)
+            .accessibilityElement(children: .combine)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Label(reading.status, systemImage: isCharging ? "bolt.fill" : isPluggedIn ? "powerplug.fill" : "battery.100percent")
+                if isCharging && timeToFullCharge > 0 {
+                    Label("About \(timeToFullCharge) min until full", systemImage: "clock")
+                        .foregroundStyle(.secondary)
                 }
                 if isInLowPowerMode {
-                    Label("Low Power Mode", systemImage: "bolt.circle")
-                        .font(.subheadline)
-                        .fontWeight(.regular)
+                    Label("Low Power Mode", systemImage: "leaf.fill")
                 }
-                if isCharging {
-                    Label("Charging", systemImage: "bolt.fill")
-                        .font(.subheadline)
-                        .fontWeight(.regular)
-                }
-                if isPluggedIn {
-                    Label("Plugged In", systemImage: "powerplug.fill")
-                        .font(.subheadline)
-                        .fontWeight(.regular)
-                }
-                if isCharging && timeToFullCharge > 0 {
-                    Label("Time to Full Charge: \(timeToFullCharge) min", systemImage: "clock")
-                        .font(.subheadline)
-                        .fontWeight(.regular)
-                }
-                if !isCharging && isPluggedIn && levelBattery >= 80 {
-                    Label("Connected to power · Not charging", systemImage: "powerplug.fill")
-                        .font(.subheadline)
-                        .fontWeight(.regular)
-                }
-                    
             }
-            .padding(.vertical, 8)
-
-            Divider().background(Color.white)
-
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            Divider()
             Button(action: openBatteryPreferences) {
-                Label("Battery Settings", systemImage: "gearshape")
-                    .fontWeight(.regular)
+                Label("Battery Settings…", systemImage: "gearshape")
             }
-            .frame(maxWidth: .infinity)
-            .buttonStyle(.plain)
-            .padding(.vertical, 8)
+            .buttonStyle(.bordered)
         }
-        .padding()
+        .padding(16)
         .frame(width: 280)
-        .foregroundColor(.white)
     }
 
     private func openBatteryPreferences() {
@@ -315,7 +279,7 @@ struct NotchscapeBatteryView: View {
                 indicator
             }
         }
-        .buttonStyle(ScaleButtonStyle())
+        .buttonStyle(NotchPressFeedback())
         .accessibilityLabel("Battery")
         .accessibilityValue(batteryModel.dataAvailable
             ? "\(notificationStatusText.map { $0 + ", " } ?? "")\(Int(levelBattery)) percent" : batteryModel.statusText)
@@ -333,7 +297,7 @@ struct NotchscapeBatteryView: View {
                 isPluggedIn: isPluggedIn,
                 isCharging: isCharging,
                 levelBattery: levelBattery,
-                maxCapacity: maxCapacity,
+                isFullyCharged: batteryModel.isFullyCharged,
                 timeToFullCharge: timeToFullCharge,
                 isInLowPowerMode: isInLowPowerMode,
                 onDismiss: { 
@@ -425,18 +389,17 @@ struct EnhancedBatteryMenuView: View {
                     isPluggedIn: battery.dataAvailable && battery.isPluggedIn,
                     isCharging: battery.dataAvailable && battery.isCharging,
                     isInLowPowerMode: battery.isInLowPowerMode, batteryWidth: 38,
-                    isForNotification: true).accessibilityHidden(true)
+                    isForNotification: true, ink: .primary).accessibilityHidden(true)
             }
-            Text(status).font(.subheadline).foregroundStyle(.secondary)
+            Text(status).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if battery.dataAvailable {
                 if battery.isCharging && battery.timeToFullCharge > 0 {
                     Label("About \(battery.timeToFullCharge) min until full", systemImage: "clock")
-                        .font(.subheadline)
+                        .font(.callout)
                 }
                 if battery.isInLowPowerMode {
-                    Label("Low Power Mode", systemImage: "leaf.fill").font(.subheadline)
-                        .foregroundStyle(.yellow)
+                    Label("Low Power Mode", systemImage: "leaf.fill").font(.callout)
                 }
                 if historyEnabled {
                     BatteryHistoryChart(samples: BatteryHistoryPolicy.retained(battery.history, now: Date()))
@@ -453,9 +416,6 @@ struct EnhancedBatteryMenuView: View {
         }
         .padding(20)
         .frame(width: 300)
-        .foregroundStyle(.white)
-        .background(.regularMaterial)
-        .preferredColorScheme(.dark)
     }
 }
 

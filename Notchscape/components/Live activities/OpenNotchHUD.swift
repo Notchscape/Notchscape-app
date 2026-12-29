@@ -9,7 +9,6 @@ import SwiftUI
 import Defaults
 
 struct OpenNotchHUD: View {
-    @EnvironmentObject var vm: NotchscapeViewModel
     @Binding var type: SneakContentType
     @Binding var value: CGFloat
     @Binding var icon: String
@@ -48,9 +47,7 @@ struct OpenNotchHUD: View {
             
             // Slider or Status Text
             if type != .mic {
-                DraggableProgressBar(value: $value, onChange: { newVal in
-                     updateSystemValue(newVal)
-                })
+                DraggableProgressBar(value: $value, type: type, onChange: updateSystemValue)
                 .frame(width: showPercentage ? 65 : 108) // Fixed width for consistency
             } else {
                 Text(value > 0 ? "Unmuted" : "Muted")
@@ -61,22 +58,22 @@ struct OpenNotchHUD: View {
             
             // Percentage Text
             if type != .mic && showPercentage {
-                Text("\(Int(value * 100))%")
+                Text(HorizontalTrack.percentage(value))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(.white.opacity(0.84))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .frame(width: 35, alignment: .trailing)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            Capsule()
-                .fill(Color.black)
-                .stroke(Color.white.opacity(0.1), lineWidth: 1)
-        )
+        .frame(height: NotchHeaderMetrics.controlHeight)
+        .notchGlassSurface(in: Capsule(), interactive: false, opaqueFill: Color(white: 0.15))
+        .environment(\.colorScheme, .dark)
+        .respectsNotchscapeMotionPreference()
     }
-    
+
     func SpeakerSymbol(_ value: CGFloat) -> String {
         switch(value) {
             case 0: return "speaker.slash"

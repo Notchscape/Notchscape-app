@@ -79,6 +79,7 @@ struct HomeAssistantWindowContent: View {
                     }
                     .formStyle(.grouped)
                     .navigationTitle("Dashboard Wallpaper")
+                    .accessibilityLabel("Home Assistant dashboard wallpaper settings")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { choosingWallpaper = false }
@@ -86,7 +87,8 @@ struct HomeAssistantWindowContent: View {
                         }
                     }
                 }
-                .frame(width: 490, height: 345)
+                .frame(minWidth: 340, idealWidth: 490, maxWidth: 560,
+                       minHeight: 300, idealHeight: 430, maxHeight: 620)
             }
     }
 

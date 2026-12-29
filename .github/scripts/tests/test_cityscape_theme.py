@@ -32,6 +32,9 @@ class CityscapeThemeTests(unittest.TestCase):
         for path in ("Notchscape/models/AccountSettingsPolicy.swift", "services/accounts/src/policy.js",
                      "tests/AppearanceRecipePolicyTests.swift"):
             source = (ROOT / path).read_text()
+            if path.endswith("AccountSettingsPolicy.swift"):
+                # The icon collection ID is separate from the scene allowlist.
+                source = re.sub(r'"appIconVariant": \[.*?\],', "", source, flags=re.S)
             self.assertEqual(set(re.findall(r"[\"']((?:city|landmark)\w*)[\"']", source)), self.ids, path)
 
     def assert_collection_artwork(self, names, provenance_name):

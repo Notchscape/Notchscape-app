@@ -42,7 +42,7 @@ struct OnboardingView: View {
                     onCamera: { _ = await AVCaptureDevice.requestAccess(for: .video) },
                     onCalendar: { _ = try? await calendarService.requestAccess(to: .event) },
                     onReminders: { _ = try? await calendarService.requestAccess(to: .reminder) },
-                    onAccessibility: { await XPCHelperClient.shared.ensureAccessibilityAuthorization(promptIfNeeded: true) },
+                    onAccessibility: { _ = await XPCHelperClient.shared.ensureAccessibilityAuthorization(promptIfNeeded: true) },
                     onMusic: { openSettings("Media") },
                     onFinish: finishSetup
                 )

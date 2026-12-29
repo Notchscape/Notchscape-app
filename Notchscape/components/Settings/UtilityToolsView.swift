@@ -30,7 +30,7 @@ struct UtilityToolsView: View {
                 }
                 HStack {
                     Text(cleaned ?? (link.isEmpty ? "Remove known tracking tags without opening the link." : "Enter a valid web link without a username or password."))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(expanded ? 3 : 1).textSelection(.enabled)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(expanded ? 3 : 2).textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button("Copy Clean Link") { if let cleaned { copy(cleaned); message = cleaned == link.trimmingCharacters(in: .whitespacesAndNewlines) ? "Copied. No safe changes needed." : "Copied without known tracking tags." } }
                         .disabled(cleaned == nil)
@@ -46,8 +46,15 @@ struct UtilityToolsView: View {
                     Text(hex.flatMap { ColorFormatPolicy.format($0, as: format) } ?? "Use Apple’s color sampler").font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer(minLength: 0)
-                Button("Pick Color…") { sample() }.disabled(sampling)
-                Button("Copy") { if let hex, let value = ColorFormatPolicy.format(hex, as: format) { copy(value); message = "Copied \(format.rawValue)." } }.disabled(hex == nil)
+                Button("Pick Color…") { sample() }
+                    .disabled(sampling)
+                    .accessibilityValue(sampling ? "Color picker open" : "")
+                Button("Copy Color") {
+                    if let hex, let value = ColorFormatPolicy.format(hex, as: format) {
+                        copy(value); message = "Copied \(format.rawValue)."
+                    }
+                }
+                .disabled(hex == nil)
             }
             HStack {
                 Picker("Color format", selection: $format) { ForEach(ColorFormat.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
@@ -58,7 +65,11 @@ struct UtilityToolsView: View {
                     ForEach(tools.workspace.swatches) { swatch in
                         HStack {
                             Button(swatch.name) { if let value = ColorFormatPolicy.format(swatch.hex, as: format) { copy(value); message = "Copied saved swatch." } }.font(.caption.monospaced())
-                            Button { tools.removeSwatch(swatch.id) } label: { Image(systemName: "xmark.circle") }.help("Remove swatch").accessibilityLabel("Remove \(swatch.name) swatch")
+                            Button { tools.removeSwatch(swatch.id) } label: {
+                                Image(systemName: "xmark.circle").compactMenuHitTarget()
+                            }
+                            .buttonStyle(.borderless).help("Remove swatch")
+                            .accessibilityLabel("Remove \(swatch.name) swatch")
                         }
                     }
                 }

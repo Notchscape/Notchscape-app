@@ -2,6 +2,28 @@ import Foundation
 import CoreGraphics
 
 enum FaceScanPreviewPolicy {
+    static let tickCount = 48
+
+    static func completedTicks(_ fraction: Double) -> Int {
+        Int((progress(fraction) * Double(tickCount)).rounded(.down))
+    }
+
+    enum DirectionCue: Equatable {
+        case turnEitherSide
+        case returnToCenter
+    }
+
+    static func directionCue(step: Int?, hasPreview: Bool, progress: Double,
+                             holdProgress: Double?, guidanceSymbol: String) -> DirectionCue? {
+        guard hasPreview, self.progress(progress) < 1, holdProgress == nil else { return nil }
+        switch (step, guidanceSymbol) {
+        case (2, "arrow.left.and.right"): return .turnEitherSide
+        case (2, "arrow.down.right.and.arrow.up.left"), (3, "person.crop.square"):
+            return .returnToCenter
+        default: return nil
+        }
+    }
+
     static func previewScale(width: Double, height: Double) -> Double? {
         guard width.isFinite, height.isFinite, width > 0, height > 0,
               width <= 16_384, height <= 16_384 else { return nil }

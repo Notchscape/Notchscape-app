@@ -14,25 +14,26 @@ struct OnboardingFinishView: View {
     var onOptionalAccess: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             Spacer()
 
             Image(systemName: "sparkles")
-                .font(.system(size: 60))
+                .font(.system(size: 52, weight: .medium))
                 .foregroundColor(.effectiveAccent)
-                .padding()
+                .accessibilityHidden(true)
 
-            Text("You're All Set!")
-                .font(.largeTitle)
-                .fontWeight(.bold)
+            Text("You’re All Set")
+                .font(.largeTitle.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
 
-            Text("Start with what you need. Add optional access now, or explore settings whenever you're ready.")
+            Text("You can change your layout and manage optional access in Settings at any time.")
                 .font(.body)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-            
-            Spacer()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 340)
+                .padding(.horizontal, 24)
+
             Spacer()
 
             VStack(spacing: 12) {
@@ -40,16 +41,14 @@ struct OnboardingFinishView: View {
                     Button("Set Up Optional Access…", action: onOptionalAccess)
                 }
                 Button(action: onOpenSettings) {
-                    Label("Customize in Settings", systemImage: "gear")
-                        .controlSize(.large)
+                    Label("Customize in Settings", systemImage: "gearshape")
                 }
-                .controlSize(.large)
 
                 Button("Finish", action: onFinish)
                     .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
             }
+            .controlSize(.large)
             .padding(24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

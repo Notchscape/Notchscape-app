@@ -20,7 +20,7 @@ struct Config: Equatable {
 
 struct WheelPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject var vm: NotchscapeViewModel
+    @ObservedObject private var performance = AppPerformanceManager.shared
     @Binding var selectedDate: Date
     @State private var scrollPosition: Int?
     @State private var haptics: Bool = false
@@ -50,7 +50,7 @@ struct WheelPicker: View {
                             dateButton(date: date, isSelected: isSelected, id: index, cellWidth: cellWidth) {
                                 selectedDate = date
                                 byClick = true
-                                withAnimation(reduceMotion ? nil : NotchscapeMotion.selection) {
+                                withAnimation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.selection) {
                                     scrollPosition = index
                                 }
                                 if Defaults[.enableHaptics] { haptics.toggle() }
@@ -74,7 +74,7 @@ struct WheelPicker: View {
                 let targetIndex = indexForDate(newValue)
                 if scrollPosition != targetIndex {
                     byClick = true
-                    withAnimation(reduceMotion ? nil : NotchscapeMotion.selection) {
+                    withAnimation(reduceMotion || performance.suppressAnimations ? nil : NotchscapeMotion.selection) {
                         scrollPosition = targetIndex
                     }
                 }
@@ -89,23 +89,21 @@ struct WheelPicker: View {
         let isToday = Calendar.current.isDateInToday(date)
         return Button(action: onClick) {
             VStack(spacing: 5) {
-                dayText(date: dateToString(for: date), isToday: isToday, isSelected: isSelected)
+                Text(date, format: .dateTime.weekday(.narrow))
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
                 dateCircle(date: date, isToday: isToday, isSelected: isSelected,
                            diameter: max(14, min(20, cellWidth - 2)))
             }
             .frame(width: cellWidth, height: 50)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
         .accessibilityValue(isToday ? "Today" : "")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .id(id)
-    }
-
-    private func dayText(date: String, isToday: Bool, isSelected: Bool) -> some View {
-        Text(date)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(isSelected ? .primary : .secondary)
     }
 
     private func dateCircle(date: Date, isToday: Bool, isSelected: Bool, diameter: CGFloat) -> some View {
@@ -119,7 +117,7 @@ struct WheelPicker: View {
             Text("\(date.date)")
                 .font(.caption.weight(.medium))
                 .monospacedDigit()
-                .foregroundStyle(isSelected ? Color.effectiveAccentForeground : isToday ? Color.effectiveAccent : Color.primary)
+                .foregroundStyle(isSelected ? Color.effectiveAccentForeground : Color.primary)
         }
     }
 
@@ -170,11 +168,6 @@ struct WheelPicker: View {
         return Int(ceil(Double(range) / Double(step))) + 1
     }
 
-    private func dateToString(for date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEEE"
-        return formatter.string(from: date)
-    }
 }
 
 struct CalendarView: View {
@@ -194,6 +187,7 @@ struct CalendarView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .lineLimit(1).minimumScaleFactor(0.85)
                 .frame(width: 38, height: 50, alignment: .leading)
 
                 WheelPicker(selectedDate: $selectedDate, config: Config())
@@ -237,14 +231,11 @@ struct EmptyEventsView: View {
     var body: some View {
         VStack {
             Image(systemName: "calendar.badge.checkmark")
-                .font(.title)
-                .foregroundColor(Color(white: 0.65))
+                .font(.title2).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text(Calendar.current.isDateInToday(selectedDate) ? "No events today" : "No events")
-                .font(.subheadline)
-                .foregroundColor(.white)
-            Text("Enjoy your free time!")
-                .font(.caption)
-                .foregroundColor(Color(white: 0.65))
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.primary)
         }
     }
 }
@@ -277,6 +268,7 @@ struct EventListView: View {
     }
 
     private func scrollToRelevantEvent(proxy: ScrollViewProxy) {
+        guard autoScrollToNextEvent else { return }
         let now = Date()
         // Determine a single target using preferred search order:
         // 1) first non-all-day upcoming/in-progress event
@@ -288,6 +280,7 @@ struct EventListView: View {
         guard let target = nonAllDayUpcoming ?? firstAllDay ?? lastEvent else { return }
 
         Task { @MainActor in
+            guard autoScrollToNextEvent else { return }
             withTransaction(Transaction(animation: nil)) {
                 proxy.scrollTo(target.id, anchor: .top)
             }
@@ -298,19 +291,12 @@ struct EventListView: View {
         ScrollViewReader { proxy in
             List {
                 ForEach(filteredEvents) { event in
-                    Button(action: {
-                        if let url = event.calendarAppURL() {
-                            openURL(url)
-                        }
-                    }) {
-                        eventRow(event)
-                    }
-                    .id(event.id)
-                    .padding(.leading, -5)
-                    .buttonStyle(PlainButtonStyle())
-                    .listRowSeparator(.automatic)
-                    .listRowSeparatorTint(.gray.opacity(0.2))
-                    .listRowBackground(Color.clear)
+                    eventRow(event)
+                        .id(event.id)
+                        .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+                        .listRowSeparator(.automatic)
+                        .listRowSeparatorTint(.secondary.opacity(0.35))
+                        .listRowBackground(Color.clear)
                 }
             }
             .listStyle(.plain)
@@ -323,114 +309,88 @@ struct EventListView: View {
             .onChange(of: filteredEvents) { _, _ in
                 scrollToRelevantEvent(proxy: proxy)
             }
+            .onChange(of: autoScrollToNextEvent) { _, enabled in
+                if enabled { scrollToRelevantEvent(proxy: proxy) }
+            }
         }
         Spacer(minLength: 0)
     }
 
-    private func eventRow(_ event: EventModel) -> some View {
-        if event.type.isReminder {
-            let isCompleted: Bool
-            if case .reminder(let completed) = event.type {
-                isCompleted = completed
-            } else {
-                isCompleted = false
+    @ViewBuilder private func eventRow(_ event: EventModel) -> some View {
+        // A reminder has two independent actions. Nesting its completion button
+        // in the open button makes pointer and keyboard targeting ambiguous.
+        if case .reminder(let completed) = event.type {
+            HStack(spacing: 4) {
+                ReminderToggle(isOn: Binding(get: { completed }, set: { newValue in
+                    Task { await calendarManager.setReminderCompleted(reminderID: event.id, completed: newValue) }
+                }), color: Color(event.calendar.color), title: event.title)
+                eventButton(event, completed: completed)
             }
-            return AnyView(
-                HStack(spacing: 8) {
-                    ReminderToggle(
-                        isOn: Binding(
-                            get: { isCompleted },
-                            set: { newValue in
-                                Task {
-                                    await calendarManager.setReminderCompleted(
-                                        reminderID: event.id, completed: newValue
-                                    )
-                                }
-                            }
-                        ),
-                        color: Color(event.calendar.color)
-                    )
-                    .opacity(1.0)  // Ensure the toggle is always fully opaque
-                    HStack {
-                        Text(event.title)
-                            .font(.callout)
-                            .foregroundColor(.white)
-                            .lineLimit(showFullEventTitles ? nil : 1)
-                        Spacer(minLength: 0)
-                        VStack(alignment: .trailing, spacing: 4) {
-                            if event.isAllDay {
-                                Text("All-day")
-                                    .font(.caption)
-                                    .fontWeight(.medium)
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
-                            } else {
-                                Text(event.start, style: .time)
-                                    .foregroundColor(.white)
-                                    .font(.caption)
-                            }
-                        }
-                    }
-                    .opacity(
-                        isCompleted
-                            ? 0.4
-                            : event.start < Date.now && Calendar.current.isDateInToday(event.start)
-                                ? 0.6 : 1.0
-                    )
-                }
-                .padding(.vertical, 4)
-            )
         } else {
-            return AnyView(
-                HStack(alignment: .top, spacing: 4) {
-                    Rectangle()
-                        .fill(Color(event.calendar.color))
-                        .frame(width: 3)
-                        .cornerRadius(1.5)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(event.title)
-                            .font(.callout)
-                            .fontWeight(.medium)
-                            .foregroundColor(.white)
-                            .lineLimit(showFullEventTitles ? nil : 2)
-
-                        if let location = event.location, !location.isEmpty {
-                            Text(location)
-                                .font(.caption)
-                                .foregroundColor(Color(white: 0.65))
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if event.isAllDay {
-                            Text("All-day")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                        } else {
-                            Text(event.start, style: .time)
-                                .foregroundColor(.white)
-                            Text(event.end, style: .time)
-                                .foregroundColor(Color(white: 0.65))
-                        }
-                    }
-                    .font(.caption)
-                    .frame(minWidth: 44, alignment: .trailing)
-                }
-                .opacity(
-                    event.eventStatus == .ended && Calendar.current.isDateInToday(event.start)
-                        ? 0.6 : 1.0)
-            )
+            eventButton(event, completed: false)
         }
+    }
+
+    private func eventButton(_ event: EventModel, completed: Bool) -> some View {
+        Button {
+            if let url = event.calendarAppURL() { openURL(url) }
+        } label: {
+            CalendarEventLabel(event: event, completed: completed, showFullTitle: showFullEventTitles)
+        }
+        .buttonStyle(.plain)
+        .help(event.title)
+    }
+}
+
+struct CalendarEventLabel: View {
+    let event: EventModel
+    let completed: Bool
+    let showFullTitle: Bool
+
+    var body: some View {
+        let reminder = event.type.isReminder
+        let past = Calendar.current.isDateInToday(event.start)
+            && (reminder ? event.start < Date.now : event.eventStatus == .ended)
+        HStack(alignment: reminder ? .center : .top, spacing: 6) {
+            if !reminder {
+                Capsule().fill(Color(event.calendar.color)).frame(width: 3)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.title)
+                    .font(.callout.weight(reminder ? .regular : .medium))
+                    .lineLimit(showFullTitle ? nil : (reminder ? 1 : 2))
+                    .strikethrough(completed)
+                    .foregroundStyle(past || completed ? .secondary : .primary)
+                if !reminder, let location = event.location, !location.isEmpty {
+                    Text(location).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 2) {
+                if event.isAllDay {
+                    Text("All-day").fontWeight(.medium)
+                } else {
+                    Text(event.start, style: .time)
+                    if !reminder {
+                        Text(event.end, style: .time).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .font(.caption.monospacedDigit())
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct ReminderToggle: View {
     @Binding var isOn: Bool
     var color: Color
+    var title: String = ""
 
     var body: some View {
         Button(action: {
@@ -447,14 +407,14 @@ struct ReminderToggle: View {
                         .fill(color)
                         .frame(width: 8, height: 8)
                 }
-                Circle()
-                    .fill(Color.black.opacity(0.001))
-                    .frame(width: 14, height: 14)
             }
+            .compactMenuHitTarget(width: 22, height: 22)
         }
-        .buttonStyle(PlainButtonStyle())
-        .padding(0)
-        .accessibilityLabel(isOn ? "Mark as incomplete" : "Mark as complete")
+        .buttonStyle(.plain)
+        .accessibilityLabel(title.isEmpty ? "Reminder" : title)
+        .accessibilityValue(isOn ? "Complete" : "Incomplete")
+        .accessibilityHint(isOn ? "Mark as incomplete" : "Mark as complete")
+        .help(isOn ? "Mark as incomplete" : "Mark as complete")
     }
 }
 

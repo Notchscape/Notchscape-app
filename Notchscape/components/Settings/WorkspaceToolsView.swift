@@ -100,8 +100,17 @@ private struct SnippetsWorkspaceView: View {
                 List(tools.workspace.snippets.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { snippet in
                     HStack {
                         Button(snippet.name) { editing = snippet.id; name = snippet.name; text = snippet.text }.buttonStyle(.plain)
-                        Spacer(); Button { tools.copySnippet(snippet) } label: { Image(systemName: "doc.on.doc") }.help("Copy snippet")
-                        Button { delete = snippet } label: { Image(systemName: "trash") }.help("Delete snippet")
+                        Spacer()
+                        Button { tools.copySnippet(snippet) } label: {
+                            Image(systemName: "doc.on.doc").compactMenuHitTarget()
+                        }
+                        .buttonStyle(.borderless).help("Copy snippet")
+                        .accessibilityLabel("Copy \(snippet.name)")
+                        Button { delete = snippet } label: {
+                            Image(systemName: "trash").compactMenuHitTarget()
+                        }
+                        .buttonStyle(.borderless).help("Delete snippet")
+                        .accessibilityLabel("Delete \(snippet.name)")
                     }
                 }
                 Button("New Snippet") { editing = nil; name = ""; text = "" }
@@ -137,7 +146,16 @@ private struct QuicklinksWorkspaceView: View {
             Section("My Quicklinks") {
                 TextField("Search text for {query} links", text: $query)
                 ForEach(tools.workspace.links) { link in
-                    HStack { Label(link.name, systemImage: link.folderBookmark == nil ? "link" : "folder"); Spacer(); Button("Open") { tools.openQuicklink(link, query: query) }; Button { delete = link } label: { Image(systemName: "trash") }.help("Remove Quicklink") }
+                    HStack {
+                        Label(link.name, systemImage: link.folderBookmark == nil ? "link" : "folder")
+                        Spacer()
+                        Button("Open") { tools.openQuicklink(link, query: query) }
+                        Button { delete = link } label: {
+                            Image(systemName: "trash").compactMenuHitTarget()
+                        }
+                        .buttonStyle(.borderless).help("Remove Quicklink")
+                        .accessibilityLabel("Remove \(link.name) Quicklink")
+                    }
                 }
                 if tools.workspace.links.isEmpty { Text("No Quicklinks yet.").foregroundStyle(.secondary) }
             }

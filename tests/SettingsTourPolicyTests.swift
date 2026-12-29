@@ -11,6 +11,9 @@ struct SettingsTourPolicyTests {
         check(SettingsTourChapter.allCases.count == 6, "Related settings fit six short chapters")
         let publicTopics = SettingsTourChapter.allCases.flatMap { $0.topics() }
         let allTopics = SettingsTourChapter.allCases.flatMap { $0.topics(accountsEnabled: true) }
+        let home = allTopics.first { $0.sectionID == "HomeAssistant" }
+        check(home?.suggestion.contains("automatically") == true && home?.suggestion.contains("entity IDs") == false,
+              "The Home Assistant tour teaches discovery instead of manual device entry")
         check(publicTopics.count == 24 && allTopics.count == 25, "Privacy & Protection is explained while the account page stays conditional")
         check(Set(publicTopics.map(\.sectionID)).count == publicTopics.count, "Each settings destination is explained once")
         check(publicTopics.contains(where: { $0.sectionID == "FaceUnlock" }), "Optional face setup has its own privacy explanation")

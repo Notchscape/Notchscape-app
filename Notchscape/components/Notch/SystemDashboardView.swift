@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SystemDashboardView: View {
     @ObservedObject private var performance = SystemPerformanceManager.shared
+    @ObservedObject private var preferences = AppPerformanceManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 8) {
@@ -29,17 +31,17 @@ struct SystemDashboardView: View {
                         Label("↓ \(rate(performance.networkReceived))   ↑ \(rate(performance.networkSent))", systemImage: "network")
                         Spacer(minLength: 0)
                         Text("Memory pressure: \(performance.memoryPressure)")
-                    }.font(.caption2).foregroundStyle(.secondary)
+                    }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     HStack {
                         Label("Read \(rate(performance.diskReadRate)) · Write \(rate(performance.diskWriteRate))", systemImage: "internaldrive")
                         Spacer(minLength: 0)
-                    }.font(.caption2).foregroundStyle(.secondary)
+                    }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 }
                 VStack(spacing: 5) {
                     Button {
                         AgentUsageWindowController.shared.show()
                     } label: {
-                        Label("AI Usage", systemImage: "chart.donut")
+                        Label("AI Usage", systemImage: "chart.pie")
                             .font(.caption.weight(.medium))
                             .padding(.vertical, 4)
                     }
@@ -73,23 +75,8 @@ struct SystemDashboardView: View {
     }
 
     private func metricCard(_ title: String, symbol: String, value: Double, detail: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).foregroundStyle(color)
-                Text(title).foregroundStyle(.secondary)
-            }
-            .font(.caption.weight(.medium))
-            Text(value, format: .percent.precision(.fractionLength(0)))
-                .font(.system(size: 26, weight: .medium)).monospacedDigit()
-                .contentTransition(.numericText())
-            Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .standardMaterialPanel(tint: .white, cornerRadius: 18)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue("\(value.formatted(.percent.precision(.fractionLength(0)))), \(detail)")
+        SystemMetricReading(title: title, symbol: symbol, value: value, detail: detail, color: color,
+                            motion: reduceMotion || preferences.suppressAnimations ? nil : NotchscapeMotion.activity)
     }
 
     private func controlButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -97,7 +84,7 @@ struct SystemDashboardView: View {
             Label(title, systemImage: icon)
                 .font(.caption.weight(.medium))
                 .frame(maxWidth: .infinity)
-                .lineLimit(1).minimumScaleFactor(0.85)
+                .lineLimit(1).minimumScaleFactor(0.9)
                 .padding(.vertical, 3)
         }
         .notchGlassButton()
@@ -111,4 +98,37 @@ struct SystemDashboardView: View {
         guard let value, value.isFinite, value >= 0 else { return "Unavailable" }
         return ByteCountFormatter.string(fromByteCount: Int64(min(value, Double(Int64.max/2))), countStyle: .file) + "/s"
     }
+}
+
+struct SystemMetricReading: View {
+    let title: String
+    let symbol: String
+    let value: Double
+    let detail: String
+    let color: Color
+    let motion: Animation?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).foregroundStyle(color)
+                Text(title)
+            }
+            .font(.callout.weight(.medium))
+            Text(value, format: .percent.precision(.fractionLength(0)))
+                .font(.title.weight(.medium)).monospacedDigit()
+                .contentTransition(motion == nil ? .identity : .numericText(value: value))
+                .animation(motion, value: (value * 100).rounded())
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.92)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .standardMaterialPanel(cornerRadius: 14)
+        .help(detail)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(value.formatted(.percent.precision(.fractionLength(0)))), \(detail)")
+    }
+
 }

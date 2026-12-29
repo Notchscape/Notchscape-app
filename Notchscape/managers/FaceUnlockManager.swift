@@ -378,9 +378,12 @@ final class FaceUnlockManager: ObservableObject {
             if retainedEnrollmentTurn {
                 enrollmentHoldProgress = nil
                 if lastEnrollmentRejection == reason {
-                    let hint = reason == .poorLightingOrBlur
-                        ? "Turn slowly and hold still." : "Turn a little less. Keep both eyes visible."
-                    setGuidance(hint, symbol: "arrow.left.and.right", progress: 0.4)
+                    if reason == .poorLightingOrBlur {
+                        setGuidance("Turn slowly and hold still.", symbol: "arrow.left.and.right", progress: 0.4)
+                    } else {
+                        setGuidance("Turn a little less. Keep both eyes visible.",
+                                    symbol: "arrow.down.right.and.arrow.up.left", progress: 0.4)
+                    }
                 }
                 lastEnrollmentRejection = reason
                 return

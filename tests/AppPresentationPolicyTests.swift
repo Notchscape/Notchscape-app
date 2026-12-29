@@ -9,6 +9,45 @@ import CoreGraphics
         }
 
         let fresh = InitialPresentationDefaults.missingValues(in: [:])
+        for value: CGFloat in [.nan, .infinity, -.infinity, -2, 0] {
+            check(HorizontalTrack.boundedLevel(value) == 0, "Ignore invalid levels without trapping")
+            check(HorizontalTrack.percentage(value) == HorizontalTrack.percentage(0), "Match HUD text to empty fill")
+        }
+        check(HorizontalTrack.boundedLevel(3) == 1, "Limit a full HUD track to its available width")
+        check(HorizontalTrack.percentage(2) == HorizontalTrack.percentage(1), "A full HUD track reads as full")
+        check(HorizontalTrack.percentage(0.669) == HorizontalTrack.percentage(0.67), "Match spoken and visible rounded percentages")
+        for width: CGFloat in [0, -1, .infinity, .nan] {
+            check(HorizontalTrack.fraction(at: 10, width: width, rightToLeft: false) == nil, "Ignore unavailable geometry")
+        }
+        for x: CGFloat in [.infinity, -.infinity, .nan] {
+            check(HorizontalTrack.fraction(at: x, width: 108, rightToLeft: true) == nil, "Ignore invalid drag locations")
+        }
+        for width: CGFloat in [48, 65, 108, 210] {
+            for rtl in [true, false] {
+                for portion: CGFloat in [-0.2, 0, 0.25, 0.5, 0.75, 1, 1.2] {
+                    let expected = min(1, max(0, rtl ? 1 - portion : portion))
+                    check(HorizontalTrack.fraction(at: width * portion, width: width, rightToLeft: rtl) == expected,
+                          "Slider coordinates follow the fill and clamp at both ends")
+                }
+            }
+        }
+        for kind in CompactActivityLayout.Kind.allCases {
+            for height in [18.0, 22.0, 31.0, 38.0] {
+                let island = CompactActivityLayout(kind: kind, gap: 0, height: height)
+                check(island.width <= 164, "Floating activity stays compact without a center spacer")
+                if kind == .airPods { check(island.detailWidth >= 76, "Allow a full Connected label") }
+                for offset in [-3.25, 0.0, 4.0] {
+                    let gap = CompactActivityLayout.centeredGap(width: 181, centerOffset: offset)
+                    let layout = CompactActivityLayout(kind: kind, gap: gap, height: height)
+                    let cameraCenter = layout.width / 2 + offset
+                    check(layout.kind.wing <= cameraCenter - 90.5, "Leading activity stays outside the camera")
+                    check(layout.width - layout.detailWidth >= cameraCenter + 90.5, "Trailing activity stays outside the camera")
+                    check(layout.detailWidth == layout.kind.wing, "A real camera keeps both wings symmetric")
+                }
+            }
+        }
+        check(CompactActivityLayout.centeredGap(width: 0, centerOffset: 3) == 0, "No camera means no artificial center gap")
+        check(CompactActivityLayout.centeredGap(width: 185, centerOffset: .nan) == 185, "Keep the known camera width if the offset is invalid")
         check(ExternalMenuBarRevealPolicy.canReveal(enabled: true, external: true, hasPhysicalNotch: false),
               "a notchless external display offers menu bar reveal")
         check(!ExternalMenuBarRevealPolicy.canReveal(enabled: false, external: true, hasPhysicalNotch: false),
@@ -91,6 +130,40 @@ import CoreGraphics
         let right = CGRect(x: 848.5, y: 950, width: 663.5, height: 32)
         let cutout = PhysicalNotchGeometry.resolve(screenFrame: builtIn, safeTop: 32,
                                                    leftArea: left, rightArea: right)!
+        for (reserved, safe, thickness, expected) in [
+            (31.0, 0.0, 22.0, 31.0), (0, 32, 22, 32), (0, 0, 24, 24),
+            (37.5, 32, 22, 38), (22, 0, 31, 31), (0, 0, 0, 0),
+            (.nan, 32, .infinity, 32), (200, 0, -8, 64)
+        ] {
+            for inset in [0.0, 4, expected + 4] {
+                func clearance(_ running: Bool) -> CGFloat {
+                    NotchHeaderLayoutPolicy.menuBarClearance(bartenderRunning: running,
+                        reservedTop: reserved, safeTop: safe, statusThickness: thickness, windowInset: inset)
+                }
+                let extra = clearance(true)
+                let tabTop = NotchHeaderLayoutPolicy.topInset + extra
+                check(clearance(false) == 0, "Bartender quit restores the original header")
+                check(extra == max(0, expected - inset), "reserve only the uncovered part of the menu bar")
+                check(tabTop + inset >= expected + 8, "even the top of the tab target clears the empty-bar trigger")
+                check(tabTop + cutout.coverOffset(clearance: extra) == 0, "camera cover remains pinned")
+                for height in [190.0, 230.0] {
+                    let panel = CGRect(x: -1280, y: 900 - inset - 314, width: 1056, height: 314)
+                    let surface = CGSize(width: 640, height: height + extra)
+                    for x in [-1012.0, -935.0, -521.0] {
+                        for y in [tabTop, tabTop + 16, tabTop + 31] {
+                            let point = CGPoint(x: x, y: panel.maxY - y)
+                            let bar = CGRect(x: -1504, y: 900 - expected, width: 1504, height: expected)
+                            check(!bar.contains(point) && NotchWindowLevelPolicy.acceptsPointer(point, windowFrame: panel,
+                                surface: surface), "tabs and accessories stay interactive outside Bartender on a left display")
+                        }
+                    }
+                    check(NotchWindowLevelPolicy.acceptsPointer(CGPoint(x: panel.midX, y: panel.maxY - surface.height + 1),
+                        windowFrame: panel, surface: surface), "the last row is still reachable")
+                    check(!NotchWindowLevelPolicy.acceptsPointer(CGPoint(x: panel.midX, y: panel.maxY - surface.height - 8),
+                        windowFrame: panel, surface: surface), "unused panel space never intercepts other apps")
+                }
+            }
+        }
         check(cutout.width == 185 && cutout.height == 32, "reported hardware gap has no software width or height padding")
         check(cutout.centerOffset == 0, "centered hardware stays centered")
         for height in [24.0, 32, 38, 45, 64] {
