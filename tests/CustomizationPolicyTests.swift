@@ -104,7 +104,7 @@ struct CustomizationPolicyTests {
               "New theme opens with a neutral exterior, never a political inference")
         check(!WhiteHouseThemeVariant.exterior.isChristmas, "Christmas remains an explicit optional decoration choice")
         let whiteHouseIcons: [(WhiteHouseStyle, Bool, String)] = [
-            (.neutral, false, "whiteHouse"), (.neutral, true, "whiteHouse"),
+            (.neutral, false, "whiteHouse"), (.neutral, true, "whiteHouseChristmas"),
             (.republican, false, "whiteHouseRepublican"), (.democrat, false, "whiteHouseDemocrat"),
             (.republican, true, "whiteHouseRepublicanChristmas"), (.democrat, true, "whiteHouseDemocratChristmas")
         ]

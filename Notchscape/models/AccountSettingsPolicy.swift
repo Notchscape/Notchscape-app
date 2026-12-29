@@ -201,7 +201,8 @@ enum AccountSettingsPolicy {
                      "landmarkSmithsonianCastle", "landmarkLibraryOfCongress", "landmarkSupremeCourt", "landmarkNationalCathedral",
                      "landmarkStatueOfLiberty", "landmarkIndependenceHall", "landmarkOldStateHouse", "landmarkAlamo"],
         "appIconVariant": ["standard", "autumn", "halloween", "christmas", "winter", "easter", "whiteHouse",
-                           "whiteHouseRepublican", "whiteHouseDemocrat", "whiteHouseRepublicanChristmas", "whiteHouseDemocratChristmas"],
+                           "whiteHouseRepublican", "whiteHouseDemocrat", "whiteHouseRepublicanChristmas", "whiteHouseDemocratChristmas",
+                           "botanical", "cities", "desertDusk", "glass", "graphite", "landmarks", "nightSky", "springBloom", "starWars", "starWarsDarkSide", "summerCoast", "whiteHouseChristmas"],
         "seasonHemisphere": ["northern", "southern"],
         "batteryPresentation": ["original", "enhanced"],
         "batteryIndicatorDisplay": ["iconOnly", "percentageOnly", "both"]

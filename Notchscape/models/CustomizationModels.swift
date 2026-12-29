@@ -145,10 +145,11 @@ enum WhiteHouseThemeVariant: String, Codable, CaseIterable, Identifiable {
     var isChristmas: Bool { rawValue.contains("Christmas") }
     var backdropName: String { scene.backdropName(style: style, christmas: isChristmas) }
     /// Room changes retain the same icon family; only palette and Christmas
-    /// affect the matching icon. Neutral keeps the existing limestone artwork.
+    /// affect the matching icon.
     var matchingIconID: String {
         switch (style, isChristmas) {
-        case (.neutral, _): "whiteHouse"
+        case (.neutral, false): "whiteHouse"
+        case (.neutral, true): "whiteHouseChristmas"
         case (.republican, false): "whiteHouseRepublican"
         case (.democrat, false): "whiteHouseDemocrat"
         case (.republican, true): "whiteHouseRepublicanChristmas"

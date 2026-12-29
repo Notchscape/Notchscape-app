@@ -314,13 +314,30 @@ private struct AddOnStatus: View {
 private struct AddOnArtwork: View {
     let item: AddOnCatalogueItem
     var large = false
+    @Environment(\.colorScheme) private var appearance
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var tint: Color {
+        switch item.id {
+        case "island", "widgets", "advanced": .indigo
+        case "desktop-snow", "capture": .teal
+        case "privacy-protection", "face": .purple
+        case "clipboard", "wallpapers": .orange
+        case "home-assistant", "holiday": .green
+        case "system": .pink
+        case "civic": .brown
+        default: .blue
+        }
+    }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: large ? 14 : 11, style: .continuous)
         Image(systemName: item.symbol)
-            .font(.system(size: large ? 27 : 21, weight: .medium))
-            .foregroundStyle(Color.accentColor)
-            .frame(width: large ? 60 : 44, height: large ? 60 : 44)
-            .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: large ? 16 : 12, style: .continuous))
+            .symbolRenderingMode(.monochrome)
+            .font(.system(size: large ? 25 : 18, weight: .semibold))
+            .foregroundStyle(contrast == .increased ? Color.primary : tint)
+            .frame(width: large ? 56 : 40, height: large ? 56 : 40)
+            .background(tint.opacity(appearance == .dark ? 0.17 : 0.10), in: shape)
             .accessibilityHidden(true)
     }
 }
-

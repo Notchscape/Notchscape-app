@@ -101,11 +101,36 @@ enum AppIconVariant: String, CaseIterable, Defaults.Serializable, Identifiable {
     case whiteHouseRepublicanChristmas
     case whiteHouseDemocratChristmas
 
+    case botanical
+    case cities
+    case desertDusk
+    case glass
+    case graphite
+    case landmarks
+    case nightSky
+    case springBloom
+    case starWars
+    case starWarsDarkSide
+    case summerCoast
+    case whiteHouseChristmas
+
     var id: Self { self }
 
     var title: String {
         switch self {
         case .standard: "Standard"
+        case .botanical: "Botanical"
+        case .cities: "Cities"
+        case .desertDusk: "Desert Dusk"
+        case .glass: "Glass"
+        case .graphite: "Graphite"
+        case .landmarks: "Landmarks"
+        case .nightSky: "Night Sky"
+        case .springBloom: "Spring Bloom"
+        case .starWars: "Star Wars · Jedi"
+        case .starWarsDarkSide: "Star Wars · Dark Side"
+        case .summerCoast: "Summer Coast"
+        case .whiteHouseChristmas: "White House · Christmas"
         case .autumn: "Fall"
         case .halloween: "Halloween"
         case .christmas: "Christmas"
@@ -141,6 +166,18 @@ enum AppIconVariant: String, CaseIterable, Defaults.Serializable, Identifiable {
     var assetName: String {
         switch self {
         case .standard: "AppIconStandard"
+        case .botanical: "AppIconBotanical"
+        case .cities: "AppIconCities"
+        case .desertDusk: "AppIconDesertDusk"
+        case .glass: "AppIconGlass"
+        case .graphite: "AppIconGraphite"
+        case .landmarks: "AppIconLandmarks"
+        case .nightSky: "AppIconNightSky"
+        case .springBloom: "AppIconSpringBloom"
+        case .starWars: "AppIconStarWars"
+        case .starWarsDarkSide: "AppIconStarWarsDarkSide"
+        case .summerCoast: "AppIconSummerCoast"
+        case .whiteHouseChristmas: "AppIconWhiteHouseChristmas"
         case .autumn: "AppIconAutumn"
         case .halloween: "AppIconHalloween"
         case .christmas: "AppIconChristmas"
@@ -160,18 +197,7 @@ enum AppIconVariant: String, CaseIterable, Defaults.Serializable, Identifiable {
         // saved icon choice is applied when Dock visibility is re-enabled.
         guard Defaults[.showDockIcon], NSApp.activationPolicy() == .regular else { return }
         guard let image = NSImage(named: assetName) else { return }
-        if self == .autumn || self == .halloween {
-            // Legacy seasonal artwork has a square backdrop. Apply a rounded
-            // silhouette when drawing the Dock representation, preserving alpha.
-            let icon = NSImage(size: NSSize(width: 1024, height: 1024))
-            icon.lockFocus()
-            NSBezierPath(roundedRect: NSRect(x: 80, y: 80, width: 864, height: 864), xRadius: 190, yRadius: 190).addClip()
-            image.draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024))
-            icon.unlockFocus()
-            NSApp.applicationIconImage = icon
-        } else {
-            NSApp.applicationIconImage = image
-        }
+        NSApp.applicationIconImage = image
     }
 }
 
@@ -279,15 +305,14 @@ enum AppTheme: String, CaseIterable, Defaults.Serializable, Identifiable {
     var matchingIcon: AppIconVariant {
         if let variant = whiteHouseVariant,
            let icon = AppIconVariant(rawValue: variant.matchingIconID) { return icon }
-        return switch self {
-        case .system: .standard
-        case .autumn: .autumn
-        case .halloween: .halloween
-        case .christmas: .christmas
-        case .winter: .winter
-        case .easter: .easter
-        default: .standard
+        if let scene = cityscapeScene { return scene.collection == .cities ? .cities : .landmarks }
+        if let variant = starWarsVariant {
+            switch variant {
+            case .darkSide, .vader, .maul: return .starWarsDarkSide
+            default: return .starWars
+            }
         }
+        return AppIconVariant(rawValue: rawValue) ?? .standard
     }
 
     var homeDecoration: String? {
